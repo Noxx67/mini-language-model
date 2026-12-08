@@ -9663,6 +9663,8 @@ trigram-padded: ['&lt;s&gt;', '&lt;s&gt;', 'ngl', 'the', 'movie', 'was', 'gr8', 
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Coverage (%):"</span><span class="p">);</span> <span class="n">display</span><span class="p">(</span><span class="n">cov</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
 <span class="nb">print</span><span class="p">(</span><span class="s2">"Jaccard similarity of vocabularies (types with count &gt;= 2):"</span><span class="p">)</span>
 <span class="n">jac</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+
+<span class="c1"># conclusion twitter aint that smart at all :sob:</span>
 </pre></div>
 </div>
 </div>
@@ -10917,6 +10919,1021 @@ example: ['manage', 'lake', 'okeechobee', 'as', 'an', 'ecological', 'resource', 
 </li>
 </ol>
 <p><strong>Next (Section 4): training the language models</strong>: unigram/bigram (MLE and Laplace), trigram with Stupid Backoff, 4-gram Kneser-Ney, a character-level Markov chain, and Naive Bayes / Logistic Regression next-word classifiers.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b4bbc474">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<hr/>
+<h2 id="4.-Training:-language-models-(self-supervised)">4. Training: language models (self-supervised)<a class="anchor-link" href="#4.-Training:-language-models-(self-supervised)">¶</a></h2><p>A language model assigns a probability to the next word given the previous ones, $P(w_i \mid w_{i-n+1}, \dots, w_{i-1})$. The training signal is free: every token of the corpus is a target, and the words before it are the input.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Model</th>
+<th>Idea</th>
+<th>Smoothing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.2</td>
+<td>Unigram / Bigram <strong>MLE</strong></td>
+<td>relative frequencies</td>
+<td>none: unseen events get probability 0</td>
+</tr>
+<tr>
+<td>4.2</td>
+<td>Bigram / Trigram <strong>Add-k</strong> (Laplace when k = 1)</td>
+<td>pretend every n-gram was seen k extra times</td>
+<td>uniform</td>
+</tr>
+<tr>
+<td>4.3</td>
+<td>Trigram / 4-gram <strong>Stupid Backoff</strong></td>
+<td>use the longest context that was seen, otherwise back off with a penalty 0.4</td>
+<td>backoff (not a true probability)</td>
+</tr>
+<tr>
+<td>4.4</td>
+<td>2/3/4-gram <strong>Interpolated Kneser-Ney</strong></td>
+<td>absolute discounting + "continuation" probabilities</td>
+<td>state of the art for count-based LMs</td>
+</tr>
+<tr>
+<td>4.5</td>
+<td><strong>Character-level Markov chain</strong> (6-gram, Kneser-Ney)</td>
+<td>the same model over characters</td>
+<td>handles unseen words and slang spellings</td>
+</tr>
+<tr>
+<td>4.6</td>
+<td><strong>Naive Bayes / Logistic Regression</strong> next-word classifiers</td>
+<td>next-word prediction as a 1000-class classification problem</td>
+<td>regularization / additive smoothing</td>
+</tr>
+</tbody>
+</table>
+<p>From Section 3.9, more than 85% of validation 4-grams never occur in training, so we stop at <strong>n = 4</strong>.</p>
+<blockquote>
+<p>⏱ <strong>Training cells</strong> are marked with ⏱. Each saves its result to <code>models/</code>, and when re-run it reloads the saved model instead of retraining. Delete the <code>models/</code> folder to retrain from scratch.</p>
+</blockquote>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=faaf3af2">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.1-Efficient-n-gram-storage">4.1 Efficient n-gram storage<a class="anchor-link" href="#4.1-Efficient-n-gram-storage">¶</a></h3><p>There are about 6.5M distinct n-grams of orders 1–4. Stored as Python dicts of tuples they would take several GB of RAM. Instead:</p>
+<ol>
+<li>every token is mapped to an integer id (vocabulary of 54,789 types → 16 bits per id),</li>
+<li>an n-gram of up to 4 ids is <strong>packed into a single 64-bit integer</strong> (<code>id1 &lt;&lt; 48 | id2 &lt;&lt; 32 | id3 &lt;&lt; 16 | id4</code>),</li>
+<li>counts are kept in <strong>sorted numpy arrays</strong>, and looked up with binary search (<code>np.searchsorted</code>).</li>
+</ol>
+<p>This makes every model below <strong>vectorized</strong>: the probabilities of 500k validation tokens are computed in one call, in seconds.</p>
+<p>Every sentence is padded as <code>&lt;s&gt; … &lt;s&gt; w1 … wm &lt;/s&gt;</code>, with <em>n − 1</em> start symbols for an order-<em>n</em> model. <code>&lt;/s&gt;</code> is predicted like a word, because a model must also learn <em>when to stop</em>.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=81d198ba">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span> <span class="nn">math</span><span class="o">,</span> <span class="nn">time</span><span class="o">,</span> <span class="nn">pickle</span>
+<span class="kn">from</span> <span class="nn">sklearn.feature_extraction</span> <span class="kn">import</span> <span class="n">FeatureHasher</span>
+<span class="kn">from</span> <span class="nn">sklearn.naive_bayes</span> <span class="kn">import</span> <span class="n">MultinomialNB</span>
+<span class="kn">from</span> <span class="nn">sklearn.linear_model</span> <span class="kn">import</span> <span class="n">SGDClassifier</span>
+
+<span class="n">MODELS_DIR</span> <span class="o">=</span> <span class="s2">"models"</span>
+<span class="n">os</span><span class="o">.</span><span class="n">makedirs</span><span class="p">(</span><span class="n">MODELS_DIR</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">MAX_ORDER</span> <span class="o">=</span> <span class="mi">4</span>
+<span class="n">BOS</span><span class="p">,</span> <span class="n">EOS</span><span class="p">,</span> <span class="n">UNK</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span>          <span class="c1"># ids reserved for &lt;s&gt;, &lt;/s&gt;, &lt;unk&gt;</span>
+
+
+<span class="k">class</span> <span class="nc">Vocab</span><span class="p">:</span>
+    <span class="c1"># Token &lt;-&gt; integer id mapping. `sep` is how tokens are joined back into text.</span>
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tokens</span><span class="p">,</span> <span class="n">sep</span><span class="o">=</span><span class="s2">" "</span><span class="p">):</span>
+        <span class="n">specials</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"&lt;s&gt;"</span><span class="p">,</span> <span class="s2">"&lt;/s&gt;"</span><span class="p">,</span> <span class="s2">"&lt;unk&gt;"</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">itos</span> <span class="o">=</span> <span class="n">specials</span> <span class="o">+</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span> <span class="o">-</span> <span class="nb">set</span><span class="p">(</span><span class="n">specials</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">stoi</span> <span class="o">=</span> <span class="p">{</span><span class="n">t</span><span class="p">:</span> <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">itos</span><span class="p">)}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">bits</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">log2</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">itos</span><span class="p">))))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">sep</span> <span class="o">=</span> <span class="n">sep</span>
+
+    <span class="k">def</span> <span class="fm">__len__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">itos</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">encode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tokens</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">stoi</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">UNK</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tokens</span><span class="p">]</span>
+
+    <span class="k">def</span> <span class="nf">decode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ids</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">itos</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">ids</span><span class="p">]</span>
+
+
+<span class="k">def</span> <span class="nf">build_stream</span><span class="p">(</span><span class="n">sents_ids</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+    <span class="c1"># Concatenate padded sentences into one array and find where every valid n-gram window starts.</span>
+    <span class="c1"># A window is valid if it does not cross a sentence boundary and does not predict &lt;s&gt;.</span>
+    <span class="n">pad</span><span class="p">,</span> <span class="n">eos</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">BOS</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">EOS</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+    <span class="n">parts</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">ids</span> <span class="ow">in</span> <span class="n">sents_ids</span><span class="p">:</span>
+        <span class="n">parts</span> <span class="o">+=</span> <span class="p">[</span><span class="n">pad</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">ids</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">),</span> <span class="n">eos</span><span class="p">]</span>
+    <span class="n">stream</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span>
+    <span class="n">eos_cum</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([[</span><span class="mi">0</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">stream</span> <span class="o">==</span> <span class="n">EOS</span><span class="p">)])</span>
+    <span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">stream</span><span class="p">)</span> <span class="o">-</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">valid</span> <span class="o">=</span> <span class="p">(</span><span class="n">stream</span><span class="p">[</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">:]</span> <span class="o">!=</span> <span class="n">BOS</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">eos_cum</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">eos_cum</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">stream</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">valid</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="k">def</span> <span class="nf">pack_matrix</span><span class="p">(</span><span class="n">mat</span><span class="p">,</span> <span class="n">bits</span><span class="p">):</span>
+    <span class="c1"># (M, k) matrix of ids -&gt; M packed uint64 keys. k = 0 gives key 0 (the empty context).</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">mat</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">mat</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]):</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="n">key</span> <span class="o">&lt;&lt;</span> <span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">(</span><span class="n">bits</span><span class="p">))</span> <span class="o">|</span> <span class="n">mat</span><span class="p">[:,</span> <span class="n">j</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">key</span>
+
+
+<span class="k">def</span> <span class="nf">pack_stream</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">starts</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">bits</span><span class="p">):</span>
+    <span class="c1"># Same as pack_matrix on the windows, without building the (M, n) matrix (saves memory).</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">starts</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+        <span class="n">key</span> <span class="o">=</span> <span class="p">(</span><span class="n">key</span> <span class="o">&lt;&lt;</span> <span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">(</span><span class="n">bits</span><span class="p">))</span> <span class="o">|</span> <span class="n">stream</span><span class="p">[</span><span class="n">starts</span> <span class="o">+</span> <span class="n">j</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">key</span>
+
+
+<span class="k">def</span> <span class="nf">windows</span><span class="p">(</span><span class="n">sents_ids</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+    <span class="c1"># All n-gram windows as (context ids (M, n-1), target ids (M,)).</span>
+    <span class="n">stream</span><span class="p">,</span> <span class="n">starts</span> <span class="o">=</span> <span class="n">build_stream</span><span class="p">(</span><span class="n">sents_ids</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+    <span class="n">mat</span> <span class="o">=</span> <span class="n">stream</span><span class="p">[</span><span class="n">starts</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="n">mat</span><span class="p">[:,</span> <span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">mat</span><span class="p">[:,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+
+
+<span class="k">class</span> <span class="nc">CountTable</span><span class="p">:</span>
+    <span class="c1"># Sorted packed keys + counts with vectorized lookup. `weights` sums weights per key instead of counting.</span>
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">keys</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">weights</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">,</span> <span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">,</span> <span class="n">inv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">counts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">inv</span><span class="p">,</span> <span class="n">weights</span><span class="o">=</span><span class="n">weights</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">counts</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">total</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">counts</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+
+    <span class="k">def</span> <span class="fm">__len__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+        <span class="n">idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">,</span> <span class="n">q</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="o">==</span> <span class="n">q</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">counts</span><span class="p">[</span><span class="n">idx</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=05739f51">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p><code>NGramCounts</code> is the <strong>training</strong> step that all n-gram models share. It counts, for every order <em>k</em> = 1…N:</p>
+<ul>
+<li>$c(h, w)$: how often the n-gram occurs,</li>
+<li>$c(h)$: how often the context occurs (as a context),</li>
+<li>$N_{1+}(h\,\bullet)$: how many <em>different</em> words follow the context,</li>
+</ul>
+<p>and, for Kneser-Ney, the <strong>continuation counts</strong> $N_{1+}(\bullet\, h\, w)$: in how many <em>different</em> contexts the lower-order n-gram appears.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=8fff5729">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">def</span> <span class="nf">drop_first</span><span class="p">(</span><span class="n">keys</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">bits</span><span class="p">):</span>
+    <span class="c1"># Packed k-gram -&gt; packed (k-1)-gram without its first token.</span>
+    <span class="k">return</span> <span class="n">keys</span> <span class="o">&amp;</span> <span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">((</span><span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="p">(</span><span class="n">bits</span> <span class="o">*</span> <span class="p">(</span><span class="n">k</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">class</span> <span class="nc">NGramCounts</span><span class="p">:</span>
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sents_ids</span><span class="p">,</span> <span class="n">vocab</span><span class="p">,</span> <span class="n">max_order</span><span class="p">):</span>
+        <span class="k">assert</span> <span class="n">max_order</span> <span class="o">*</span> <span class="n">vocab</span><span class="o">.</span><span class="n">bits</span> <span class="o">&lt;=</span> <span class="mi">64</span><span class="p">,</span> <span class="s2">"n-gram does not fit in 64 bits"</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">vocab</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_order</span> <span class="o">=</span> <span class="n">vocab</span><span class="p">,</span> <span class="n">max_order</span>
+        <span class="n">b</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">(</span><span class="n">vocab</span><span class="o">.</span><span class="n">bits</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">ngram</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ctx_total</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ctx_types</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{},</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_order</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">stream</span><span class="p">,</span> <span class="n">starts</span> <span class="o">=</span> <span class="n">build_stream</span><span class="p">(</span><span class="n">sents_ids</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+            <span class="n">table</span> <span class="o">=</span> <span class="n">CountTable</span><span class="p">(</span><span class="n">pack_stream</span><span class="p">(</span><span class="n">stream</span><span class="p">,</span> <span class="n">starts</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">vocab</span><span class="o">.</span><span class="n">bits</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">table</span>                                        <span class="c1"># c(h, w)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ctx_total</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">CountTable</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">keys</span> <span class="o">&gt;&gt;</span> <span class="n">b</span><span class="p">,</span> <span class="n">table</span><span class="o">.</span><span class="n">counts</span><span class="p">)</span> <span class="c1"># c(h)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">ctx_types</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">CountTable</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">keys</span> <span class="o">&gt;&gt;</span> <span class="n">b</span><span class="p">)</span>               <span class="c1"># N1+(h .)</span>
+        <span class="c1"># Kneser-Ney continuation counts for the lower orders</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">cont</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cont_total</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cont_types</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">{},</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_order</span><span class="p">):</span>
+            <span class="n">cont</span> <span class="o">=</span> <span class="n">CountTable</span><span class="p">(</span><span class="n">drop_first</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">vocab</span><span class="o">.</span><span class="n">bits</span><span class="p">))</span>  <span class="c1"># N1+(. h w)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">cont</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">cont</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">cont_total</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">CountTable</span><span class="p">(</span><span class="n">cont</span><span class="o">.</span><span class="n">keys</span> <span class="o">&gt;&gt;</span> <span class="n">b</span><span class="p">,</span> <span class="n">cont</span><span class="o">.</span><span class="n">counts</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">cont_types</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">CountTable</span><span class="p">(</span><span class="n">cont</span><span class="o">.</span><span class="n">keys</span> <span class="o">&gt;&gt;</span> <span class="n">b</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">summary</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span>
+            <span class="s2">"distinct n-grams"</span><span class="p">:</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">ngram</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span>
+            <span class="s2">"n-gram tokens"</span><span class="p">:</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">t</span><span class="o">.</span><span class="n">total</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">ngram</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span>
+            <span class="s2">"distinct contexts"</span><span class="p">:</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">ctx_total</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span>
+        <span class="p">})</span><span class="o">.</span><span class="n">rename_axis</span><span class="p">(</span><span class="s2">"order"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=52353152">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>Encode the train / validation sentences (rare words become <code>&lt;unk&gt;</code>, see Section 3.7):</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=4ae94df0">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">word_vocab</span> <span class="o">=</span> <span class="n">Vocab</span><span class="p">(</span><span class="n">VOCAB</span><span class="p">)</span>
+<span class="n">train_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">word_vocab</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">train_sents</span><span class="p">]</span>
+<span class="n">val_ids_by_src</span> <span class="o">=</span> <span class="p">{</span><span class="n">src</span><span class="p">:</span> <span class="p">[</span><span class="n">word_vocab</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">val_by_src</span><span class="p">[</span><span class="n">src</span><span class="p">]]</span> <span class="k">for</span> <span class="n">src</span> <span class="ow">in</span> <span class="n">SOURCES</span><span class="p">}</span>
+<span class="n">val_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">s</span> <span class="k">for</span> <span class="n">src</span> <span class="ow">in</span> <span class="n">SOURCES</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">val_ids_by_src</span><span class="p">[</span><span class="n">src</span><span class="p">]]</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"vocabulary: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">word_vocab</span><span class="p">)</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> ids, </span><span class="si">{</span><span class="n">word_vocab</span><span class="o">.</span><span class="n">bits</span><span class="si">}</span><span class="s2"> bits per id -&gt; "</span>
+      <span class="sa">f</span><span class="s2">"up to </span><span class="si">{</span><span class="mi">64</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="n">word_vocab</span><span class="o">.</span><span class="n">bits</span><span class="si">}</span><span class="s2">-grams fit in 64 bits"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"example:"</span><span class="p">,</span> <span class="n">train_sents</span><span class="p">[</span><span class="mi">0</span><span class="p">][:</span><span class="mi">12</span><span class="p">],</span> <span class="s2">"-&gt;"</span><span class="p">,</span> <span class="n">train_ids</span><span class="p">[</span><span class="mi">0</span><span class="p">][:</span><span class="mi">12</span><span class="p">])</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=f67724f9">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h4 id="%E2%8F%B1-Training:-count-all-n-grams-(orders-1-4)">⏱ Training: count all n-grams (orders 1-4)<a class="anchor-link" href="#%E2%8F%B1-Training:-count-all-n-grams-(orders-1-4)">¶</a></h4>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=6f77b5d2">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">COUNTS_PATH</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">MODELS_DIR</span><span class="p">,</span> <span class="s2">"word_ngram_counts.pkl"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">COUNTS_PATH</span><span class="p">):</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">COUNTS_PATH</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">counts</span> <span class="o">=</span> <span class="n">pickle</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"loaded"</span><span class="p">,</span> <span class="n">COUNTS_PATH</span><span class="p">)</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+    <span class="n">counts</span> <span class="o">=</span> <span class="n">NGramCounts</span><span class="p">(</span><span class="n">train_ids</span><span class="p">,</span> <span class="n">word_vocab</span><span class="p">,</span> <span class="n">MAX_ORDER</span><span class="p">)</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">COUNTS_PATH</span><span class="p">,</span> <span class="s2">"wb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">pickle</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"counted in </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t0</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">s, saved to </span><span class="si">{</span><span class="n">COUNTS_PATH</span><span class="si">}</span><span class="s2"> "</span>
+          <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">getsize</span><span class="p">(</span><span class="n">COUNTS_PATH</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mf">1e6</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> MB)"</span><span class="p">)</span>
+<span class="n">counts</span><span class="o">.</span><span class="n">summary</span><span class="p">()</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=7c8f5d27">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.2-Language-model-interface,-MLE-and-Add-k">4.2 Language model interface, MLE and Add-k<a class="anchor-link" href="#4.2-Language-model-interface,-MLE-and-Add-k">¶</a></h3><p>Every model implements <code>prob(ctx, w)</code>: given a matrix of contexts (one row per query) and target ids, it returns the probabilities. All evaluation, generation and autocomplete code only uses this method.</p>
+<p><strong>MLE:</strong> $P(w \mid h) = \dfrac{c(h,w)}{c(h)}$. Any n-gram not seen in training gets probability 0, so the perplexity becomes infinite.</p>
+<p><strong>Add-k:</strong> $P(w \mid h) = \dfrac{c(h,w) + k}{c(h) + kV}$. With $k = 1$ (Laplace) far too much mass goes to unseen events when $V$ = 55k, so we tune $k$ on the validation set.</p>
+<p><strong>Perplexity</strong> $= \exp\left(-\frac{1}{N}\sum_i \log P(w_i \mid h_i)\right)$ is the "average branching factor": how many words the model hesitates between on average. Lower is better.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=1e22e377">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">def</span> <span class="nf">last_cols</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">m</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">ctx</span><span class="p">[:,</span> <span class="n">ctx</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">m</span><span class="p">:]</span> <span class="k">if</span> <span class="n">m</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">ctx</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">0</span><span class="p">]</span>
+
+
+<span class="k">class</span> <span class="nc">LanguageModel</span><span class="p">:</span>
+    <span class="n">name</span><span class="p">,</span> <span class="n">order</span> <span class="o">=</span> <span class="s2">"LM"</span><span class="p">,</span> <span class="mi">1</span>
+    <span class="n">is_normalized</span> <span class="o">=</span> <span class="kc">True</span>                     <span class="c1"># False for Stupid Backoff (scores, not probabilities)</span>
+
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">counts</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">vocab</span> <span class="o">=</span> <span class="n">counts</span><span class="p">,</span> <span class="n">counts</span><span class="o">.</span><span class="n">vocab</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">bits</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">bits</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">keys</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span>
+        <span class="c1"># packed context (last k-1 tokens) and packed n-gram (context + w) for order k</span>
+        <span class="n">h</span> <span class="o">=</span> <span class="n">pack_matrix</span><span class="p">(</span><span class="n">last_cols</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">k</span> <span class="o">-</span> <span class="mi">1</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">bits</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">h</span><span class="p">,</span> <span class="p">(</span><span class="n">h</span> <span class="o">&lt;&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">bits</span><span class="p">)</span> <span class="o">|</span> <span class="n">w</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">prob</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span>
+
+    <span class="k">def</span> <span class="fm">__repr__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span>
+
+
+<span class="k">class</span> <span class="nc">AddK</span><span class="p">(</span><span class="n">LanguageModel</span><span class="p">):</span>
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">order</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">k</span> <span class="o">=</span> <span class="n">order</span><span class="p">,</span> <span class="n">k</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">V</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">vocab</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>                 <span class="c1"># every token except &lt;s&gt; can be predicted</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">-gram MLE"</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span>
+                     <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">-gram Laplace"</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">-gram add-k (k=</span><span class="si">{</span><span class="n">k</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">prob</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+        <span class="n">h</span><span class="p">,</span> <span class="n">hw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">)</span>
+        <span class="n">c_hw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">hw</span><span class="p">)</span>
+        <span class="n">c_h</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ctx_total</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">k</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">c_h</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">c_hw</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">c_h</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">c_hw</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">k</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">c_h</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">k</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">V</span><span class="p">)</span>
+
+
+<span class="k">def</span> <span class="nf">evaluate_lm</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">sents_ids</span><span class="p">,</span> <span class="n">batch</span><span class="o">=</span><span class="mi">250_000</span><span class="p">):</span>
+    <span class="c1"># Perplexity + share of tokens that got probability 0.</span>
+    <span class="n">ctx</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">windows</span><span class="p">(</span><span class="n">sents_ids</span><span class="p">,</span> <span class="n">model</span><span class="o">.</span><span class="n">order</span><span class="p">)</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">model</span><span class="o">.</span><span class="n">prob</span><span class="p">(</span><span class="n">ctx</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="n">batch</span><span class="p">],</span> <span class="n">w</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="n">batch</span><span class="p">])</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">w</span><span class="p">),</span> <span class="n">batch</span><span class="p">)])</span>
+    <span class="n">zero</span> <span class="o">=</span> <span class="n">p</span> <span class="o">&lt;=</span> <span class="mi">0</span>
+    <span class="n">logp</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="o">~</span><span class="n">zero</span><span class="p">])</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"perplexity"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">logp</span><span class="o">.</span><span class="n">mean</span><span class="p">()))</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">zero</span><span class="o">.</span><span class="n">any</span><span class="p">()</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"inf"</span><span class="p">),</span>
+            <span class="s2">"perplexity (non-zero tokens)"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">logp</span><span class="o">.</span><span class="n">mean</span><span class="p">())),</span>
+            <span class="s2">"zero-prob %"</span><span class="p">:</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">zero</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span>
+            <span class="s2">"tokens"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">w</span><span class="p">)}</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=37894107">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">model</span> <span class="ow">in</span> <span class="p">[</span><span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]:</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"model"</span><span class="p">:</span> <span class="n">model</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="o">**</span><span class="n">evaluate_lm</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">val_ids</span><span class="p">)})</span>
+<span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"model"</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b39e57cb">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>The bigram MLE gives probability 0 to every validation bigram never seen in training (about a quarter of them, see 3.9), so its perplexity is infinite. Laplace fixes the zeros, but it steals so much mass from seen events that it can end up <em>worse</em> than the unigram model.</p>
+<p><strong>Tuning k</strong> on the validation set:</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=ccebd28f">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">order</span> <span class="ow">in</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">]:</span>
+    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.03</span><span class="p">,</span> <span class="mf">0.01</span><span class="p">,</span> <span class="mf">0.003</span><span class="p">,</span> <span class="mf">0.001</span><span class="p">]:</span>
+        <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"order"</span><span class="p">:</span> <span class="n">order</span><span class="p">,</span> <span class="s2">"k"</span><span class="p">:</span> <span class="n">k</span><span class="p">,</span> <span class="s2">"val perplexity"</span><span class="p">:</span> <span class="n">evaluate_lm</span><span class="p">(</span><span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">order</span><span class="p">,</span> <span class="n">k</span><span class="p">),</span> <span class="n">val_ids</span><span class="p">)[</span><span class="s2">"perplexity"</span><span class="p">]})</span>
+<span class="n">addk_grid</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+
+<span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+<span class="k">for</span> <span class="n">order</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">addk_grid</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"order"</span><span class="p">):</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">g</span><span class="p">[</span><span class="s2">"k"</span><span class="p">],</span> <span class="n">g</span><span class="p">[</span><span class="s2">"val perplexity"</span><span class="p">],</span> <span class="s2">"o-"</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">-gram"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xscale</span><span class="o">=</span><span class="s2">"log"</span><span class="p">,</span> <span class="n">yscale</span><span class="o">=</span><span class="s2">"log"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"k"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"validation perplexity"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Add-k smoothing: choice of k"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">();</span> <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+
+<span class="n">BEST_K</span> <span class="o">=</span> <span class="p">{</span><span class="n">o</span><span class="p">:</span> <span class="n">g</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">g</span><span class="p">[</span><span class="s2">"val perplexity"</span><span class="p">]</span><span class="o">.</span><span class="n">idxmin</span><span class="p">(),</span> <span class="s2">"k"</span><span class="p">]</span> <span class="k">for</span> <span class="n">o</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="n">addk_grid</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"order"</span><span class="p">)}</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"best k per order:"</span><span class="p">,</span> <span class="n">BEST_K</span><span class="p">)</span>
+<span class="n">addk_grid</span><span class="o">.</span><span class="n">pivot</span><span class="p">(</span><span class="n">index</span><span class="o">=</span><span class="s2">"k"</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="s2">"order"</span><span class="p">,</span> <span class="n">values</span><span class="o">=</span><span class="s2">"val perplexity"</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=33f10623">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.3-Stupid-Backoff">4.3 Stupid Backoff<a class="anchor-link" href="#4.3-Stupid-Backoff">¶</a></h3><p>Stupid Backoff (Brants et al., 2007) is a pragmatic scheme from large-scale machine translation. If the full n-gram was seen, use its relative frequency. Otherwise back off to the shorter context and multiply by $\alpha = 0.4$:</p>
+<p>$$S(w \mid h) = \begin{cases} \dfrac{c(h,w)}{c(h)} &amp; \text{if } c(h,w) &gt; 0 \\[4pt] \alpha \cdot S(w \mid h') &amp; \text{otherwise} \end{cases}$$</p>
+<p>It is cheap and works well for <strong>ranking</strong> candidates (next-word suggestion), but the scores <strong>do not sum to 1</strong>, so its perplexity is not a valid number. We evaluate it with top-k accuracy in Section 6.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=60af811a">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">class</span> <span class="nc">StupidBackoff</span><span class="p">(</span><span class="n">LanguageModel</span><span class="p">):</span>
+    <span class="n">is_normalized</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">order</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.4</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span> <span class="o">=</span> <span class="n">order</span><span class="p">,</span> <span class="n">alpha</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">-gram Stupid Backoff"</span>
+
+    <span class="k">def</span> <span class="nf">prob</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">))</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">total</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">h</span><span class="p">,</span> <span class="n">hw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+            <span class="n">c_hw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">hw</span><span class="p">)</span>
+            <span class="n">c_h</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ctx_total</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
+            <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">c_hw</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="n">c_hw</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">c_h</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span> <span class="o">*</span> <span class="n">s</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">s</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0ca4f31b">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.4-Interpolated-Kneser-Ney">4.4 Interpolated Kneser-Ney<a class="anchor-link" href="#4.4-Interpolated-Kneser-Ney">¶</a></h3><p>Kneser-Ney combines two ideas:</p>
+<ol>
+<li><strong>Absolute discounting</strong>: subtract a fixed $D \approx 0.75$ from every seen count, and give the freed mass to the lower-order model, weighted by how many different words follow the context:
+$$P_{KN}(w \mid h) = \frac{\max(c(h,w) - D,\ 0)}{c(h)} + \frac{D \cdot N_{1+}(h\,\bullet)}{c(h)}\, P_{KN}(w \mid h')$$</li>
+<li><strong>Continuation probability</strong>: the lower-order models do not use raw counts. They use <strong>the number of different contexts a word appears in</strong>, $N_{1+}(\bullet\, w)$. The classic example is <em>"Francisco"</em>, which is frequent but almost only after <em>"San"</em>. It should get a <em>low</em> unigram probability as a continuation of a new context, while <em>"glasses"</em> appears after many different words.</li>
+</ol>
+<p>The discount for each order is estimated from count-of-counts, $D = \dfrac{n_1}{n_1 + 2 n_2}$, where $n_r$ is the number of n-grams seen exactly $r$ times. The unigram level is interpolated with a uniform distribution, so no word ever gets probability 0.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=e11adc60">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">def</span> <span class="nf">kn_discount</span><span class="p">(</span><span class="n">cnts</span><span class="p">):</span>
+    <span class="n">n1</span><span class="p">,</span> <span class="n">n2</span> <span class="o">=</span> <span class="p">(</span><span class="n">cnts</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(),</span> <span class="p">(</span><span class="n">cnts</span> <span class="o">==</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">n1</span> <span class="o">/</span> <span class="p">(</span><span class="n">n1</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">n2</span><span class="p">)</span> <span class="k">if</span> <span class="n">n1</span> <span class="o">+</span> <span class="n">n2</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mf">0.75</span>
+
+
+<span class="k">class</span> <span class="nc">KneserNey</span><span class="p">(</span><span class="n">LanguageModel</span><span class="p">):</span>
+    <span class="k">def</span> <span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">counts</span><span class="p">,</span> <span class="n">order</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
+        <span class="k">assert</span> <span class="mi">2</span> <span class="o">&lt;=</span> <span class="n">order</span> <span class="o">&lt;=</span> <span class="n">counts</span><span class="o">.</span><span class="n">max_order</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">=</span> <span class="n">order</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">V</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">vocab</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">order</span><span class="si">}</span><span class="s2">-gram Kneser-Ney"</span>
+        <span class="c1"># discount per level: raw counts at the highest order, continuation counts below</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">D</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">kn_discount</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">cont</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">counts</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">order</span><span class="p">)}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">D</span><span class="p">[</span><span class="n">order</span><span class="p">]</span> <span class="o">=</span> <span class="n">kn_discount</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="n">order</span><span class="p">]</span><span class="o">.</span><span class="n">counts</span><span class="p">)</span>
+
+    <span class="k">def</span> <span class="nf">tables</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ngram</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ctx_total</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">ctx_types</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">cont</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">cont_total</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">cont_types</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+
+    <span class="k">def</span> <span class="nf">prob</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+        <span class="c1"># level 1: continuation unigram, interpolated with the uniform distribution</span>
+        <span class="n">cont1</span><span class="p">,</span> <span class="n">D</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">cont</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">D</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">cont1</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">w</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">uint64</span><span class="p">))</span> <span class="o">-</span> <span class="n">D</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="n">cont1</span><span class="o">.</span><span class="n">total</span> <span class="o">+</span> <span class="n">D</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">cont1</span><span class="p">)</span> <span class="o">/</span> <span class="n">cont1</span><span class="o">.</span><span class="n">total</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">V</span>
+        <span class="c1"># levels 2..order: discounted counts + back-off weight * lower-order probability</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">table</span><span class="p">,</span> <span class="n">total</span><span class="p">,</span> <span class="n">types</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">tables</span><span class="p">(</span><span class="n">k</span><span class="p">)</span>
+            <span class="n">h</span><span class="p">,</span> <span class="n">hw</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">keys</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
+            <span class="n">num</span><span class="p">,</span> <span class="n">den</span><span class="p">,</span> <span class="n">n1p</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">hw</span><span class="p">),</span> <span class="n">total</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">h</span><span class="p">),</span> <span class="n">types</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">h</span><span class="p">)</span>
+            <span class="n">D</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">D</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>
+            <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">den</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">,</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">num</span> <span class="o">-</span> <span class="n">D</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="n">D</span> <span class="o">*</span> <span class="n">n1p</span> <span class="o">*</span> <span class="n">p</span><span class="p">)</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">den</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">p</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">p</span>
+
+
+<span class="n">kn_models</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">KneserNey</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">]}</span>
+<span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="n">m</span><span class="o">.</span><span class="n">name</span><span class="p">:</span> <span class="n">m</span><span class="o">.</span><span class="n">D</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">kn_models</span><span class="o">.</span><span class="n">values</span><span class="p">()})</span><span class="o">.</span><span class="n">rename_axis</span><span class="p">(</span><span class="s2">"level"</span><span class="p">)</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=fa950448">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p><strong>Sanity check.</strong> A proper language model must define a probability distribution, so for any context the probabilities of all possible next tokens must sum to 1. Stupid Backoff deliberately does not.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=2f81527b">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">ALL_TARGETS</span> <span class="o">=</span> <span class="p">{}</span>   <span class="c1"># cache: vocab -&gt; array of every predictable id (everything except &lt;s&gt;)</span>
+
+<span class="k">def</span> <span class="nf">targets_for</span><span class="p">(</span><span class="n">vocab</span><span class="p">):</span>
+    <span class="k">if</span> <span class="nb">id</span><span class="p">(</span><span class="n">vocab</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ALL_TARGETS</span><span class="p">:</span>
+        <span class="n">ALL_TARGETS</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">vocab</span><span class="p">)]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">vocab</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">ALL_TARGETS</span><span class="p">[</span><span class="nb">id</span><span class="p">(</span><span class="n">vocab</span><span class="p">)]</span>
+
+
+<span class="k">def</span> <span class="nf">next_token_probs</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">context_tokens</span><span class="p">):</span>
+    <span class="c1"># Probability of every possible next token after `context_tokens` (a list of tokens).</span>
+    <span class="n">targets</span> <span class="o">=</span> <span class="n">targets_for</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="p">)</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">BOS</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">order</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">context_tokens</span><span class="p">)</span>
+    <span class="n">ctx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">ids</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">order</span> <span class="o">-</span> <span class="mi">1</span><span class="p">):]</span> <span class="k">if</span> <span class="n">model</span><span class="o">.</span><span class="n">order</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="p">[],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">prob</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">tile</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">targets</span><span class="p">),</span> <span class="mi">1</span><span class="p">)),</span> <span class="n">targets</span><span class="p">)</span>
+
+
+<span class="n">test_context</span> <span class="o">=</span> <span class="s2">"i don't know what"</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+<span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">[</span><span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">BEST_K</span><span class="p">[</span><span class="mi">3</span><span class="p">]),</span> <span class="o">*</span><span class="n">kn_models</span><span class="o">.</span><span class="n">values</span><span class="p">(),</span> <span class="n">StupidBackoff</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">4</span><span class="p">)]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">m</span><span class="o">.</span><span class="n">name</span><span class="si">:</span><span class="s2">28s</span><span class="si">}</span><span class="s2"> sum over vocabulary = </span><span class="si">{</span><span class="n">next_token_probs</span><span class="p">(</span><span class="n">m</span><span class="p">,</span><span class="w"> </span><span class="n">test_context</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=ec0712f1">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.4b-Validation-perplexity-of-all-normalized-word-models-(overall-and-per-source)">4.4b Validation perplexity of all normalized word models (overall and per source)<a class="anchor-link" href="#4.4b-Validation-perplexity-of-all-normalized-word-models-(overall-and-per-source)">¶</a></h3>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=99b7bcf9">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">word_lms</span> <span class="o">=</span> <span class="p">[</span><span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">BEST_K</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">BEST_K</span><span class="p">[</span><span class="mi">3</span><span class="p">]),</span>
+            <span class="o">*</span><span class="n">kn_models</span><span class="o">.</span><span class="n">values</span><span class="p">()]</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">word_lms</span><span class="p">:</span>
+    <span class="n">row</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"model"</span><span class="p">:</span> <span class="n">m</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="s2">"val (all)"</span><span class="p">:</span> <span class="n">evaluate_lm</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">val_ids</span><span class="p">)[</span><span class="s2">"perplexity"</span><span class="p">]}</span>
+    <span class="k">for</span> <span class="n">src</span> <span class="ow">in</span> <span class="n">SOURCES</span><span class="p">:</span>
+        <span class="n">row</span><span class="p">[</span><span class="sa">f</span><span class="s2">"val (</span><span class="si">{</span><span class="n">src</span><span class="si">}</span><span class="s2">)"</span><span class="p">]</span> <span class="o">=</span> <span class="n">evaluate_lm</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">val_ids_by_src</span><span class="p">[</span><span class="n">src</span><span class="p">])[</span><span class="s2">"perplexity"</span><span class="p">]</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+<span class="n">val_ppl</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"model"</span><span class="p">)</span>
+
+<span class="n">ax</span> <span class="o">=</span> <span class="n">val_ppl</span><span class="o">.</span><span class="n">plot</span><span class="o">.</span><span class="n">barh</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="n">color</span><span class="o">=</span><span class="p">[</span><span class="s2">"black"</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">COLORS</span><span class="p">[</span><span class="n">s</span><span class="p">]</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">SOURCES</span><span class="p">])</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xscale</span><span class="o">=</span><span class="s2">"log"</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"validation perplexity (log, lower is better)"</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="s2">"Word-level language models"</span><span class="p">)</span>
+<span class="n">ax</span><span class="o">.</span><span class="n">invert_yaxis</span><span class="p">();</span> <span class="n">plt</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">();</span> <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+<span class="n">val_ppl</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=9f3740b3">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h4 id="Quick-look:-next-word-suggestions-and-generated-text">Quick look: next-word suggestions and generated text<a class="anchor-link" href="#Quick-look:-next-word-suggestions-and-generated-text">¶</a></h4><p>A full evaluation comes in Section 6. Here we only check that the models behave sensibly.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=03f90ea3">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">def</span> <span class="nf">suggest_next</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">context</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">allow_unk</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+    <span class="n">tokens</span> <span class="o">=</span> <span class="n">tokenize</span><span class="p">(</span><span class="n">clean_text</span><span class="p">(</span><span class="n">context</span><span class="p">))</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">context</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">context</span><span class="p">)</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">next_token_probs</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">tokens</span><span class="p">)</span>
+    <span class="n">targets</span> <span class="o">=</span> <span class="n">targets_for</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">allow_unk</span><span class="p">:</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">targets</span> <span class="o">==</span> <span class="n">UNK</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+    <span class="n">top</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="o">-</span><span class="n">p</span><span class="p">)[:</span><span class="n">k</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[(</span><span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">itos</span><span class="p">[</span><span class="n">targets</span><span class="p">[</span><span class="n">i</span><span class="p">]],</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="n">i</span><span class="p">]),</span> <span class="mi">4</span><span class="p">))</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">top</span><span class="p">]</span>
+
+
+<span class="k">def</span> <span class="nf">generate</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">prompt</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">max_tokens</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">temperature</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">top_k</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="c1"># Sample tokens one at a time from the model until &lt;/s&gt; (or max_tokens).</span>
+    <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">seed</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">sep</span> <span class="o">==</span> <span class="s2">" "</span><span class="p">:</span>
+        <span class="n">tokens</span> <span class="o">=</span> <span class="n">tokenize</span><span class="p">(</span><span class="n">clean_text</span><span class="p">(</span><span class="n">prompt</span><span class="p">))</span> <span class="k">if</span> <span class="n">prompt</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">tokens</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tokenize</span><span class="p">(</span><span class="n">clean_text</span><span class="p">(</span><span class="n">prompt</span><span class="p">))))</span> <span class="k">if</span> <span class="n">prompt</span> <span class="k">else</span> <span class="p">[]</span>
+    <span class="n">targets</span> <span class="o">=</span> <span class="n">targets_for</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">max_tokens</span><span class="p">):</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">targets</span> <span class="o">==</span> <span class="n">UNK</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">next_token_probs</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">tokens</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">top_k</span><span class="p">:</span>
+            <span class="n">cutoff</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="o">-</span><span class="n">top_k</span><span class="p">)[</span><span class="o">-</span><span class="n">top_k</span><span class="p">]</span>
+            <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">p</span> <span class="o">&gt;=</span> <span class="n">cutoff</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">p</span> <span class="o">**</span> <span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">temperature</span><span class="p">)</span>
+        <span class="n">nxt</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">choice</span><span class="p">(</span><span class="n">targets</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="n">p</span> <span class="o">/</span> <span class="n">p</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">nxt</span> <span class="o">==</span> <span class="n">EOS</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="n">tokens</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">itos</span><span class="p">[</span><span class="n">nxt</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">sep</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tokens</span><span class="p">)</span>
+
+
+<span class="n">best_word_lm</span> <span class="o">=</span> <span class="n">kn_models</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span>
+<span class="k">for</span> <span class="n">ctx</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"i don't know"</span><span class="p">,</span> <span class="s2">"the united"</span><span class="p">,</span> <span class="s2">"lol i"</span><span class="p">,</span> <span class="s2">"thank you so much for"</span><span class="p">,</span> <span class="s2">"in my"</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ctx</span><span class="si">!r:</span><span class="s2">26s</span><span class="si">}</span><span class="s2"> -&gt; </span><span class="si">{</span><span class="n">suggest_next</span><span class="p">(</span><span class="n">best_word_lm</span><span class="p">,</span><span class="w"> </span><span class="n">ctx</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">()</span>
+<span class="k">for</span> <span class="n">prompt</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"i think"</span><span class="p">,</span> <span class="s2">"the city of"</span><span class="p">,</span> <span class="s2">"omg"</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">prompt</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'no prompt'</span><span class="si">}</span><span class="s2">] </span><span class="si">{</span><span class="n">generate</span><span class="p">(</span><span class="n">best_word_lm</span><span class="p">,</span><span class="w"> </span><span class="n">prompt</span><span class="p">,</span><span class="w"> </span><span class="n">temperature</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span><span class="w"> </span><span class="n">seed</span><span class="o">=</span><span class="n">SEED</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=da2f4ddc">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.5-Character-level-Markov-chain">4.5 Character-level Markov chain<a class="anchor-link" href="#4.5-Character-level-Markov-chain">¶</a></h3><p>The same Kneser-Ney model can run over <strong>characters</strong> instead of words. With a 6-gram (5 characters of context) it learns spelling, morphology and common slang forms. It <strong>never needs <code>&lt;unk&gt;</code> for words</strong>, so it can score and complete words that are absent from the word vocabulary (<code>gr8</code>, <code>2nite</code>, new hashtags). Autocomplete and the correction models reuse it in Sections 5–6.</p>
+<ul>
+<li>Training data: the training sentences joined with spaces (half of them, to keep memory reasonable).</li>
+<li>Character vocabulary: the 1,000 most frequent characters, so ids fit in 10 bits and 6 ids fit in 64 bits. Rarer characters become <code>&lt;unk&gt;</code>.</li>
+<li>Metric: <strong>bits per character</strong> $= \log_2(\text{perplexity})$, the standard measure for character models.</li>
+</ul>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=fd013cff">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">CHAR_ORDER</span> <span class="o">=</span> <span class="mi">6</span>
+<span class="n">CHAR_TRAIN_FRACTION</span> <span class="o">=</span> <span class="mf">0.5</span>
+<span class="n">MAX_CHARS</span> <span class="o">=</span> <span class="mi">1000</span> <span class="o">-</span> <span class="mi">3</span>                     <span class="c1"># +3 specials -&gt; ids fit in 10 bits</span>
+
+<span class="k">def</span> <span class="nf">to_chars</span><span class="p">(</span><span class="n">tokens</span><span class="p">):</span>
+    <span class="k">return</span> <span class="nb">list</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">tokens</span><span class="p">))</span>
+
+<span class="n">char_counts_raw</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span><span class="n">ch</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">train_sents</span> <span class="k">for</span> <span class="n">ch</span> <span class="ow">in</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">s</span><span class="p">))</span>
+<span class="n">char_vocab</span> <span class="o">=</span> <span class="n">Vocab</span><span class="p">([</span><span class="n">ch</span> <span class="k">for</span> <span class="n">ch</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">char_counts_raw</span><span class="o">.</span><span class="n">most_common</span><span class="p">(</span><span class="n">MAX_CHARS</span><span class="p">)],</span> <span class="n">sep</span><span class="o">=</span><span class="s2">""</span><span class="p">)</span>
+<span class="n">char_train</span> <span class="o">=</span> <span class="n">random</span><span class="o">.</span><span class="n">Random</span><span class="p">(</span><span class="n">SEED</span><span class="p">)</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">train_sents</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">CHAR_TRAIN_FRACTION</span> <span class="o">*</span> <span class="nb">len</span><span class="p">(</span><span class="n">train_sents</span><span class="p">)))</span>
+<span class="n">char_train_ids</span> <span class="o">=</span> <span class="p">[</span><span class="n">char_vocab</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">to_chars</span><span class="p">(</span><span class="n">s</span><span class="p">))</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">char_train</span><span class="p">]</span>
+<span class="n">char_val_ids_by_src</span> <span class="o">=</span> <span class="p">{</span><span class="n">src</span><span class="p">:</span> <span class="p">[</span><span class="n">char_vocab</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">to_chars</span><span class="p">(</span><span class="n">s</span><span class="p">))</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">val_by_src</span><span class="p">[</span><span class="n">src</span><span class="p">]]</span> <span class="k">for</span> <span class="n">src</span> <span class="ow">in</span> <span class="n">SOURCES</span><span class="p">}</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"char vocabulary: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">char_vocab</span><span class="p">)</span><span class="si">}</span><span class="s2"> ids (</span><span class="si">{</span><span class="n">char_vocab</span><span class="o">.</span><span class="n">bits</span><span class="si">}</span><span class="s2"> bits), "</span>
+      <span class="sa">f</span><span class="s2">"training characters: </span><span class="si">{</span><span class="nb">sum</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span><span class="w"> </span><span class="n">char_train_ids</span><span class="p">))</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=700fe989">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h4 id="%E2%8F%B1-Training:-character-n-gram-counts-(orders-1-6)">⏱ Training: character n-gram counts (orders 1-6)<a class="anchor-link" href="#%E2%8F%B1-Training:-character-n-gram-counts-(orders-1-6)">¶</a></h4>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=5591bfec">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">CHAR_COUNTS_PATH</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">MODELS_DIR</span><span class="p">,</span> <span class="s2">"char_ngram_counts.pkl"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">CHAR_COUNTS_PATH</span><span class="p">):</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">CHAR_COUNTS_PATH</span><span class="p">,</span> <span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">char_counts</span> <span class="o">=</span> <span class="n">pickle</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"loaded"</span><span class="p">,</span> <span class="n">CHAR_COUNTS_PATH</span><span class="p">)</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+    <span class="n">char_counts</span> <span class="o">=</span> <span class="n">NGramCounts</span><span class="p">(</span><span class="n">char_train_ids</span><span class="p">,</span> <span class="n">char_vocab</span><span class="p">,</span> <span class="n">CHAR_ORDER</span><span class="p">)</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">CHAR_COUNTS_PATH</span><span class="p">,</span> <span class="s2">"wb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+        <span class="n">pickle</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">char_counts</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"counted in </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t0</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">s, saved to </span><span class="si">{</span><span class="n">CHAR_COUNTS_PATH</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+<span class="n">char_models</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">KneserNey</span><span class="p">(</span><span class="n">char_counts</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">]}</span>
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">char_models</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="n">row</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"model"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"char </span><span class="si">{</span><span class="n">m</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">src</span> <span class="ow">in</span> <span class="n">SOURCES</span><span class="p">:</span>
+        <span class="n">row</span><span class="p">[</span><span class="sa">f</span><span class="s2">"bits/char (</span><span class="si">{</span><span class="n">src</span><span class="si">}</span><span class="s2">)"</span><span class="p">]</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">log2</span><span class="p">(</span><span class="n">evaluate_lm</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">char_val_ids_by_src</span><span class="p">[</span><span class="n">src</span><span class="p">])[</span><span class="s2">"perplexity"</span><span class="p">])</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+<span class="n">char_bpc</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">set_index</span><span class="p">(</span><span class="s2">"model"</span><span class="p">)</span>
+<span class="n">char_bpc</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=fc21e13b">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">char_lm</span> <span class="o">=</span> <span class="n">char_models</span><span class="p">[</span><span class="n">CHAR_ORDER</span><span class="p">]</span>
+<span class="k">for</span> <span class="n">prompt</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"i think "</span><span class="p">,</span> <span class="s2">"the city of "</span><span class="p">,</span> <span class="s2">"lol "</span><span class="p">]:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">prompt</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'no prompt'</span><span class="si">}</span><span class="s2">] </span><span class="si">{</span><span class="n">generate</span><span class="p">(</span><span class="n">char_lm</span><span class="p">,</span><span class="w"> </span><span class="n">prompt</span><span class="p">,</span><span class="w"> </span><span class="n">max_tokens</span><span class="o">=</span><span class="mi">120</span><span class="p">,</span><span class="w"> </span><span class="n">temperature</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span><span class="w"> </span><span class="n">seed</span><span class="o">=</span><span class="n">SEED</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=d65cf5c6">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.6-Next-word-prediction-as-classification:-Naive-Bayes-vs-Logistic-Regression">4.6 Next-word prediction as classification: Naive Bayes vs Logistic Regression<a class="anchor-link" href="#4.6-Next-word-prediction-as-classification:-Naive-Bayes-vs-Logistic-Regression">¶</a></h3><p>The same self-supervised task can be framed as <strong>standard supervised classification</strong>:</p>
+<ul>
+<li><strong>input</strong>: features of the context, which are the previous word, the word before that, and their combinations,</li>
+<li><strong>output</strong>: the next word, restricted to the <strong>1,000 most frequent</strong> next tokens (they cover most positions; the others count as errors at evaluation),</li>
+<li>features are mapped into a fixed-size sparse vector with the <strong>hashing trick</strong> (<code>FeatureHasher</code>, $2^{14}$ dimensions), so no feature dictionary has to be stored.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>What it learns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Multinomial Naive Bayes</strong></td>
+<td>$P(\text{word}) \prod_f P(f \mid \text{word})$, assuming features are independent given the word. Very fast, and a single counting pass</td>
+</tr>
+<tr>
+<td><strong>Logistic Regression</strong> (SGD, one-vs-rest)</td>
+<td>a weight per (feature, word), discriminatively trained with log-loss and L2 regularization</td>
+</tr>
+</tbody>
+</table>
+<p>Unlike the n-gram models, these can <strong>combine</strong> evidence from several features at once (for example <code>w-2</code> and <code>w-1</code> separately). But they predict a much smaller set of words, and the hashing adds collisions.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=c071730b">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">TOP_CLASSES</span> <span class="o">=</span> <span class="mi">1000</span>
+<span class="n">N_FEATURES</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">**</span> <span class="mi">14</span>
+<span class="n">N_TRAIN_EXAMPLES</span> <span class="o">=</span> <span class="mi">400_000</span>
+<span class="n">N_VAL_EXAMPLES</span> <span class="o">=</span> <span class="mi">30_000</span>
+
+<span class="k">def</span> <span class="nf">context_features</span><span class="p">(</span><span class="n">ctx_tokens</span><span class="p">):</span>
+    <span class="n">w3</span><span class="p">,</span> <span class="n">w2</span><span class="p">,</span> <span class="n">w1</span> <span class="o">=</span> <span class="p">([</span><span class="s2">"&lt;s&gt;"</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span> <span class="o">+</span> <span class="nb">list</span><span class="p">(</span><span class="n">ctx_tokens</span><span class="p">))[</span><span class="o">-</span><span class="mi">3</span><span class="p">:]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"w1=</span><span class="si">{</span><span class="n">w1</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"w2=</span><span class="si">{</span><span class="n">w2</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"w3=</span><span class="si">{</span><span class="n">w3</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"w2w1=</span><span class="si">{</span><span class="n">w2</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">w1</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"w3w2w1=</span><span class="si">{</span><span class="n">w3</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">w2</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">w1</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+
+<span class="k">def</span> <span class="nf">make_positions</span><span class="p">(</span><span class="n">sents</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">seed</span><span class="p">,</span> <span class="n">keep_targets</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+    <span class="c1"># Random (sentence, position) pairs: the target is s[i], the context is s[:i].</span>
+    <span class="c1"># Words outside VOCAB become &lt;unk&gt;; optionally keep only positions whose target is in `keep_targets`.</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">random</span><span class="o">.</span><span class="n">Random</span><span class="p">(</span><span class="n">seed</span><span class="p">)</span><span class="o">.</span><span class="n">sample</span><span class="p">(</span><span class="n">sents</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">sents</span><span class="p">)):</span>
+        <span class="n">s</span> <span class="o">=</span> <span class="n">apply_unk</span><span class="p">([</span><span class="n">s</span><span class="p">])[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="s2">"&lt;/s&gt;"</span><span class="p">]</span>
+        <span class="n">out</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">s</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">s</span><span class="p">))</span> <span class="k">if</span> <span class="n">keep_targets</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">s</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="ow">in</span> <span class="n">keep_targets</span><span class="p">]</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">n_max</span><span class="p">:</span>
+            <span class="k">break</span>
+    <span class="k">return</span> <span class="n">out</span><span class="p">[:</span><span class="n">n_max</span><span class="p">]</span>
+
+<span class="k">def</span> <span class="nf">featurize</span><span class="p">(</span><span class="n">positions</span><span class="p">):</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="n">hasher</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">context_features</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="nb">max</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">i</span> <span class="o">-</span> <span class="mi">3</span><span class="p">):</span><span class="n">i</span><span class="p">])</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">positions</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">X</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">s</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">positions</span><span class="p">])</span>
+
+<span class="n">next_counts</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span><span class="n">t</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">apply_unk</span><span class="p">(</span><span class="n">train_sents</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">s</span><span class="p">)</span>
+<span class="n">next_counts</span><span class="p">[</span><span class="s2">"&lt;/s&gt;"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">train_sents</span><span class="p">)</span>
+<span class="n">n_positions</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">next_counts</span><span class="o">.</span><span class="n">values</span><span class="p">())</span>
+<span class="k">del</span> <span class="n">next_counts</span><span class="p">[</span><span class="s2">"&lt;unk&gt;"</span><span class="p">]</span>                                 <span class="c1"># predicting &lt;unk&gt; would be useless</span>
+<span class="n">CLASSES</span> <span class="o">=</span> <span class="p">[</span><span class="n">w</span> <span class="k">for</span> <span class="n">w</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">next_counts</span><span class="o">.</span><span class="n">most_common</span><span class="p">(</span><span class="n">TOP_CLASSES</span><span class="p">)]</span>
+<span class="n">CLASS_SET</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">CLASSES</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"top </span><span class="si">{</span><span class="n">TOP_CLASSES</span><span class="si">}</span><span class="s2"> next tokens cover </span><span class="si">{</span><span class="mi">100</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nb">sum</span><span class="p">(</span><span class="n">next_counts</span><span class="p">[</span><span class="n">w</span><span class="p">]</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">w</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">CLASSES</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">n_positions</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">% "</span>
+      <span class="sa">f</span><span class="s2">"of training positions"</span><span class="p">)</span>
+
+<span class="n">hasher</span> <span class="o">=</span> <span class="n">FeatureHasher</span><span class="p">(</span><span class="n">n_features</span><span class="o">=</span><span class="n">N_FEATURES</span><span class="p">,</span> <span class="n">input_type</span><span class="o">=</span><span class="s2">"string"</span><span class="p">,</span> <span class="n">alternate_sign</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="c1"># classifiers are trained only on positions whose target is one of the 1000 classes ...</span>
+<span class="n">X_train</span><span class="p">,</span> <span class="n">y_train</span> <span class="o">=</span> <span class="n">featurize</span><span class="p">(</span><span class="n">make_positions</span><span class="p">(</span><span class="n">train_sents</span><span class="p">,</span> <span class="n">N_TRAIN_EXAMPLES</span><span class="p">,</span> <span class="n">SEED</span><span class="p">,</span> <span class="n">keep_targets</span><span class="o">=</span><span class="n">CLASS_SET</span><span class="p">))</span>
+<span class="c1"># ... but evaluated on ALL validation positions (a rare target is simply a miss)</span>
+<span class="n">val_positions</span> <span class="o">=</span> <span class="n">make_positions</span><span class="p">(</span><span class="n">val_sents</span><span class="p">,</span> <span class="n">N_VAL_EXAMPLES</span><span class="p">,</span> <span class="n">SEED</span><span class="p">)</span>
+<span class="n">X_val</span><span class="p">,</span> <span class="n">y_val</span> <span class="o">=</span> <span class="n">featurize</span><span class="p">(</span><span class="n">val_positions</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"train examples: </span><span class="si">{</span><span class="n">X_train</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2">   val examples: </span><span class="si">{</span><span class="n">X_val</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2">   features: </span><span class="si">{</span><span class="n">N_FEATURES</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=dc6886c6">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h4 id="%E2%8F%B1-Training:-Naive-Bayes-and-Logistic-Regression">⏱ Training: Naive Bayes and Logistic Regression<a class="anchor-link" href="#%E2%8F%B1-Training:-Naive-Bayes-and-Logistic-Regression">¶</a></h4>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=5bd0bb9e">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="kn">import</span> <span class="nn">joblib</span>
+
+<span class="k">def</span> <span class="nf">train_or_load</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">make_model</span><span class="p">):</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">MODELS_DIR</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">.joblib"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">exists</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"loaded"</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">joblib</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+    <span class="n">model</span> <span class="o">=</span> <span class="n">make_model</span><span class="p">()</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span><span class="n">X_train</span><span class="p">,</span> <span class="n">y_train</span><span class="p">)</span>
+    <span class="n">joblib</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: trained in </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t0</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">s, saved to </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">model</span>
+
+<span class="n">nb_clf</span> <span class="o">=</span> <span class="n">train_or_load</span><span class="p">(</span><span class="s2">"nextword_naive_bayes"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">MultinomialNB</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">0.05</span><span class="p">))</span>
+<span class="n">lr_clf</span> <span class="o">=</span> <span class="n">train_or_load</span><span class="p">(</span><span class="s2">"nextword_logreg"</span><span class="p">,</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">SGDClassifier</span><span class="p">(</span><span class="n">loss</span><span class="o">=</span><span class="s2">"log_loss"</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">,</span> <span class="n">max_iter</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+                                                               <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span> <span class="n">random_state</span><span class="o">=</span><span class="n">SEED</span><span class="p">))</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=9b40f54e">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [ ]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">def</span> <span class="nf">classifier_topk</span><span class="p">(</span><span class="n">clf</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">ks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="n">batch</span><span class="o">=</span><span class="mi">5_000</span><span class="p">):</span>
+    <span class="c1"># Top-k accuracy over ALL positions (a target outside the 1000 classes is always a miss).</span>
+    <span class="n">hits</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ks</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">batch</span><span class="p">):</span>
+        <span class="n">scores</span> <span class="o">=</span> <span class="n">clf</span><span class="o">.</span><span class="n">predict_proba</span><span class="p">(</span><span class="n">X</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="n">batch</span><span class="p">])</span>
+        <span class="n">top</span> <span class="o">=</span> <span class="n">clf</span><span class="o">.</span><span class="n">classes_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="o">-</span><span class="n">scores</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)[:,</span> <span class="p">:</span><span class="nb">max</span><span class="p">(</span><span class="n">ks</span><span class="p">)]]</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ks</span><span class="p">:</span>
+            <span class="n">hits</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span><span class="n">top</span><span class="p">[:,</span> <span class="p">:</span><span class="n">k</span><span class="p">]</span> <span class="o">==</span> <span class="n">y</span><span class="p">[</span><span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="n">batch</span><span class="p">,</span> <span class="kc">None</span><span class="p">])</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">{</span><span class="sa">f</span><span class="s2">"top-</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2"> acc %"</span><span class="p">:</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">hits</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">/</span> <span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ks</span><span class="p">}</span>
+
+
+<span class="k">def</span> <span class="nf">ngram_topk</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">positions</span><span class="p">,</span> <span class="n">ks</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">)):</span>
+    <span class="c1"># Same metric for an n-gram model on the same positions (one full-vocabulary pass per position).</span>
+    <span class="n">targets</span> <span class="o">=</span> <span class="n">targets_for</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="p">)</span>
+    <span class="n">hits</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ks</span><span class="p">}</span>
+    <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">positions</span><span class="p">:</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">targets</span> <span class="o">==</span> <span class="n">UNK</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">next_token_probs</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">s</span><span class="p">[:</span><span class="n">i</span><span class="p">]))</span>
+        <span class="n">top</span> <span class="o">=</span> <span class="n">targets</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="o">-</span><span class="n">p</span><span class="p">)[:</span><span class="nb">max</span><span class="p">(</span><span class="n">ks</span><span class="p">)]]</span>
+        <span class="n">y</span> <span class="o">=</span> <span class="n">model</span><span class="o">.</span><span class="n">vocab</span><span class="o">.</span><span class="n">stoi</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">UNK</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ks</span><span class="p">:</span>
+            <span class="n">hits</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">+=</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">top</span><span class="p">[:</span><span class="n">k</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">{</span><span class="sa">f</span><span class="s2">"top-</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2"> acc %"</span><span class="p">:</span> <span class="mi">100</span> <span class="o">*</span> <span class="n">hits</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">positions</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">ks</span><span class="p">}</span>
+
+
+<span class="n">N_COMPARE</span> <span class="o">=</span> <span class="mi">3_000</span>     <span class="c1"># the n-gram models need a full-vocabulary pass per position, so use the first 3k positions</span>
+<span class="n">cmp_pos</span> <span class="o">=</span> <span class="n">val_positions</span><span class="p">[:</span><span class="n">N_COMPARE</span><span class="p">]</span>
+<span class="n">clf_results</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span>
+    <span class="sa">f</span><span class="s2">"Naive Bayes (</span><span class="si">{</span><span class="n">N_VAL_EXAMPLES</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">1000</span><span class="si">}</span><span class="s2">k positions)"</span><span class="p">:</span> <span class="n">classifier_topk</span><span class="p">(</span><span class="n">nb_clf</span><span class="p">,</span> <span class="n">X_val</span><span class="p">,</span> <span class="n">y_val</span><span class="p">),</span>
+    <span class="sa">f</span><span class="s2">"Logistic Regression (</span><span class="si">{</span><span class="n">N_VAL_EXAMPLES</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">1000</span><span class="si">}</span><span class="s2">k positions)"</span><span class="p">:</span> <span class="n">classifier_topk</span><span class="p">(</span><span class="n">lr_clf</span><span class="p">,</span> <span class="n">X_val</span><span class="p">,</span> <span class="n">y_val</span><span class="p">),</span>
+    <span class="s2">"Naive Bayes"</span><span class="p">:</span> <span class="n">classifier_topk</span><span class="p">(</span><span class="n">nb_clf</span><span class="p">,</span> <span class="n">X_val</span><span class="p">[:</span><span class="n">N_COMPARE</span><span class="p">],</span> <span class="n">y_val</span><span class="p">[:</span><span class="n">N_COMPARE</span><span class="p">]),</span>
+    <span class="s2">"Logistic Regression"</span><span class="p">:</span> <span class="n">classifier_topk</span><span class="p">(</span><span class="n">lr_clf</span><span class="p">,</span> <span class="n">X_val</span><span class="p">[:</span><span class="n">N_COMPARE</span><span class="p">],</span> <span class="n">y_val</span><span class="p">[:</span><span class="n">N_COMPARE</span><span class="p">]),</span>
+    <span class="s2">"3-gram add-k"</span><span class="p">:</span> <span class="n">ngram_topk</span><span class="p">(</span><span class="n">AddK</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">BEST_K</span><span class="p">[</span><span class="mi">3</span><span class="p">]),</span> <span class="n">cmp_pos</span><span class="p">),</span>
+    <span class="s2">"4-gram Stupid Backoff"</span><span class="p">:</span> <span class="n">ngram_topk</span><span class="p">(</span><span class="n">StupidBackoff</span><span class="p">(</span><span class="n">counts</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">cmp_pos</span><span class="p">),</span>
+    <span class="s2">"4-gram Kneser-Ney"</span><span class="p">:</span> <span class="n">ngram_topk</span><span class="p">(</span><span class="n">kn_models</span><span class="p">[</span><span class="mi">4</span><span class="p">],</span> <span class="n">cmp_pos</span><span class="p">),</span>
+<span class="p">})</span><span class="o">.</span><span class="n">T</span>
+<span class="n">clf_results</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=4de87424">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="4.7-Summary-of-the-trained-models">4.7 Summary of the trained models<a class="anchor-link" href="#4.7-Summary-of-the-trained-models">¶</a></h3><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Saved in <code>models/</code></th>
+<th>Used later for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>word n-gram counts (orders 1-4) → MLE, Add-k, Stupid Backoff, Kneser-Ney</td>
+<td><code>word_ngram_counts.pkl</code></td>
+<td>generation, next-word suggestion, context scoring in the spell-checker</td>
+</tr>
+<tr>
+<td>char n-gram counts (orders 1-6) → char Kneser-Ney</td>
+<td><code>char_ngram_counts.pkl</code></td>
+<td>completing unknown words, scoring spelling candidates</td>
+</tr>
+<tr>
+<td>Naive Bayes / Logistic Regression</td>
+<td><code>nextword_*.joblib</code></td>
+<td>next-word comparison</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Next (Section 5): correction models.</strong> These are the synthetic corruption generator (self-supervision), a lexicon baseline, a noisy channel model, SymSpell, LR / RF / GB candidate rankers, and a CRF normalizer.</p>
 </div>
 </div>
 </div>
