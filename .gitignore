@@ -1,0 +1,14 @@
+# downloaded / generated data and trained models (re-created by the notebook)
+data/
+models/
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
