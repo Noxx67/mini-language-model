@@ -3,3 +3,6 @@ nextword_logreg,121.9,,"2026-12-08 (first training run, from the notebook's prin
 nextword_naive_bayes,11.0,,"2026-12-08 (first training run, from the notebook's printed output)",,400000.0,1000.0,16384.0,0.18
 char n-gram counts (orders 1-6),9.6,,"2026-12-08 (first training run, from the notebook's printed output)",10133158.0,,,,0.16
 word n-gram counts (orders 1-4),5.4,4332541.0,"2026-12-08 (first training run, from the notebook's printed output)",,,,,0.09
+"word 4-gram Kneser-Ney (discount estimation, after counting)",0.022,,2026-12-08 18:53:07,,,,,0.0
+"word 3-gram Kneser-Ney (discount estimation, after counting)",0.012,,2026-12-08 18:53:07,,,,,0.0
+"word 2-gram Kneser-Ney (discount estimation, after counting)",0.003,,2026-12-08 18:53:07,,,,,0.0
