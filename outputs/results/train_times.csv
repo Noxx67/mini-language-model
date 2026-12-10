@@ -1,0 +1,15 @@
+model,seconds,train_tokens,logged_at,train_chars,train_examples,classes,features,dictionary_words,index_keys,sentences,rows,tokens,grid_points,train_rows,train_tweets,minutes
+nextword_logreg,121.9,,"2026-12-08 (first training run, from the notebook's printed output)",,400000.0,1000.0,16384.0,,,,,,,,,2.03
+ranker training table (synthetic corruption + features),53.918,,2026-12-08 19:14:53,,,,,,,10000.0,314174.0,24444.0,,,,0.9
+ranker_random_forest,45.459,,2026-12-08 19:15:55,,,,19.0,,,,,,,314174.0,,0.76
+C3 noisy channel (grid search of 3 weights),13.102,,2026-12-08 19:39:45,,,,,,,,,,288.0,,,0.22
+nextword_naive_bayes,11.0,,"2026-12-08 (first training run, from the notebook's printed output)",,400000.0,1000.0,16384.0,,,,,,,,,0.18
+char n-gram counts (orders 1-6),9.6,,"2026-12-08 (first training run, from the notebook's printed output)",10133158.0,,,,,,,,,,,,0.16
+word n-gram counts (orders 1-4),5.4,4332541.0,"2026-12-08 (first training run, from the notebook's printed output)",,,,,,,,,,,,,0.09
+C5 CRF detector,4.602,,2026-12-08 19:16:05,,,,,,,,,,,,2655.0,0.08
+"SymSpell index (dictionary deletes, d <= 2)",3.508,,2026-12-08 19:39:29,,,,,38859.0,990744.0,,,,,,,0.06
+ranker_gradient_boosting,2.82,,2026-12-08 19:15:58,,,,19.0,,,,,,,314174.0,,0.05
+ranker_logreg,1.033,,2026-12-08 19:15:10,,,,19.0,,,,,,,314174.0,,0.02
+"word 4-gram Kneser-Ney (discount estimation, after counting)",0.03,,2026-12-08 19:56:55,,,,,,,,,,,,,0.0
+"word 3-gram Kneser-Ney (discount estimation, after counting)",0.015,,2026-12-08 19:56:55,,,,,,,,,,,,,0.0
+"word 2-gram Kneser-Ney (discount estimation, after counting)",0.005,,2026-12-08 19:56:55,,,,,,,,,,,,,0.0

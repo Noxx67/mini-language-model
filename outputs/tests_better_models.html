@@ -8039,7 +8039,13 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>synthetic val: 2000 sentences | LexNorm dev: 295 tweets
+<pre>synthetic val:</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre> 2000 sentences | LexNorm dev: 295 tweets
 </pre>
 </div>
 </div>
@@ -8261,8 +8267,14 @@ a.anchor-link {
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>SymSpell index rebuilt in 2.5s
-loaded: C4 Logistic Regression, C4 Random Forest, C4 Gradient Boosting + CRF detector
+<pre>SymSpell index rebuilt in 2.4s
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>loaded: C4 Logistic Regression, C4 Random Forest, C4 Gradient Boosting + CRF detector
 </pre>
 </div>
 </div>
@@ -8353,19 +8365,19 @@ loaded: C4 Logistic Regression, C4 Random Forest, C4 Gradient Boosting + CRF det
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="application/vnd.jupyter.stderr" tabindex="0">
-<pre>c:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\site-packages\joblib\externals\loky\backend\context.py:136: UserWarning: Could not find the number of physical cores for the following reason:
+<pre>C:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\site-packages\joblib\externals\loky\backend\context.py:136: UserWarning: Could not find the number of physical cores for the following reason:
 [WinError 2] The system cannot find the file specified
 Returning the number of logical cores instead. You can silence this warning by setting LOKY_MAX_CPU_COUNT to the number of cores you want to use.
   warnings.warn(
-  File "c:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\site-packages\joblib\externals\loky\backend\context.py", line 257, in _count_physical_cores
+  File "C:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\site-packages\joblib\externals\loky\backend\context.py", line 257, in _count_physical_cores
     cpu_info = subprocess.run(
                ^^^^^^^^^^^^^^^
-  File "c:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\subprocess.py", line 548, in run
+  File "C:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\subprocess.py", line 548, in run
     with Popen(*popenargs, **kwargs) as process:
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "c:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\subprocess.py", line 1026, in __init__
+  File "C:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\subprocess.py", line 1026, in __init__
     self._execute_child(args, executable, preexec_fn, close_fds,
-  File "c:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\subprocess.py", line 1538, in _execute_child
+  File "C:\Users\ahmed\AppData\Local\Programs\Python\Python311\Lib\subprocess.py", line 1538, in _execute_child
     hp, ht, pid, tid = _winapi.CreateProcess(executable, args,
                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 </pre>
@@ -8374,7 +8386,7 @@ Returning the number of logical cores instead. You can silence this warning by s
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>validation tables built in 58s
+<pre>validation tables built in 65s
 </pre>
 </div>
 </div>
@@ -8411,7 +8423,7 @@ Returning the number of logical cores instead. You can silence this warning by s
 </tr>
 <tr>
 <th>C2 Norvig</th>
-<td>12.54</td>
+<td>12.68</td>
 <td>-11.96</td>
 </tr>
 <tr>
@@ -8426,7 +8438,7 @@ Returning the number of logical cores instead. You can silence this warning by s
 </tr>
 <tr>
 <th>C4 Random Forest</th>
-<td>26.97</td>
+<td>26.90</td>
 <td>-24.68</td>
 </tr>
 <tr>
@@ -8681,7 +8693,7 @@ Returning the number of logical cores instead. You can silence this warning by s
 <div class="jp-OutputArea-child">
 <div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
 <div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
-<pre>126 configurations evaluated in 3s
+<pre>126 configurations evaluated in 5s
 </pre>
 </div>
 </div>
@@ -10958,6 +10970,382 @@ W = 30:  16,910,634 distinct (word, context) pairs | counting so far  21.8s | ev
 <li><strong>long context</strong>: only possible as an unordered bag, and it gives a real but small gain in perplexity (−6–7%) and almost none in accuracy.</li>
 </ul>
 <p>Using long context <em>with word order</em> is what attention in Transformers adds. It cannot be done with counts, because 85% of 4-grams are already unseen.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=c26cbd89">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<hr/>
+<h2 id="6.-Typo-only-correction-(the-setting-used-in-the-extension)">6. Typo-only correction (the setting used in the extension)<a class="anchor-link" href="#6.-Typo-only-correction-(the-setting-used-in-the-extension)">¶</a></h2><p><strong>Design decision:</strong> the final system must <strong>not normalize slang</strong>. <code>u</code>, <code>idk</code>, <code>lol</code> and <code>dont</code> are a style, not errors, so they stay as typed. Only <strong>typos</strong> are corrected.</p>
+<p>That changes the evaluation. A token that is slang (in the lexicon) now counts as <strong>correct as typed</strong>, so changing it is a false alarm. We re-score every system with this "slang as correct" gold standard:</p>
+<ul>
+<li>on the synthetic sets, where the remaining errors are the keyboard typos,</li>
+<li>on LexNorm, where the remaining errors are the non-slang normalizations (misspellings such as <code>colaboration</code>, and the like). LexNorm mainly measures <strong>how many correct tweet tokens a system wrongly changes</strong>.</li>
+</ul>
+<p><strong>T1, typo-only router</strong>: the typo path of H1 alone. Only <strong>unknown words</strong> (letters only, not in the dictionary, not in the slang lexicon) can change, and only if the typo model's margin over "keep" is &gt; θ. The model and θ are tuned on the validation sets with the new gold standard. This section needs the cells of section 1 and the definitions cell of 2.1.</p>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=d31563a9">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [10]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="k">def</span> <span class="nf">slang_as_correct</span><span class="p">(</span><span class="n">noisy_sents</span><span class="p">,</span> <span class="n">gold_sents</span><span class="p">):</span>
+    <span class="c1"># gold standard of the product setting: a slang token is correct as typed</span>
+    <span class="k">return</span> <span class="p">[[</span><span class="n">n</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">NORM_LEX</span> <span class="k">else</span> <span class="n">g</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">g</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">ns</span><span class="p">,</span> <span class="n">gs</span><span class="p">)]</span> <span class="k">for</span> <span class="n">ns</span><span class="p">,</span> <span class="n">gs</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">noisy_sents</span><span class="p">,</span> <span class="n">gold_sents</span><span class="p">)]</span>
+
+<span class="k">def</span> <span class="nf">typo_only_system</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">tv</span><span class="p">,</span> <span class="n">typo</span><span class="p">,</span> <span class="n">theta</span><span class="p">):</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[</span><span class="nb">list</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">d</span><span class="p">[</span><span class="s2">"noisy"</span><span class="p">]]</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="n">tv</span><span class="p">[</span><span class="s2">"oov_word"</span><span class="p">]</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">tv</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">typo</span><span class="si">}</span><span class="s2"> margin"</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">theta</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">si</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">tv</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">m</span><span class="p">,</span> <span class="p">[</span><span class="s2">"sent"</span><span class="p">,</span> <span class="s2">"pos"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">typo</span><span class="si">}</span><span class="s2"> cand"</span><span class="p">]]</span><span class="o">.</span><span class="n">itertuples</span><span class="p">(</span><span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="n">out</span><span class="p">[</span><span class="n">si</span><span class="p">][</span><span class="n">p</span><span class="p">]</span> <span class="o">=</span> <span class="n">c</span>
+    <span class="k">return</span> <span class="n">out</span>
+
+<span class="k">if</span> <span class="s2">"VAL"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="nb">globals</span><span class="p">():</span>
+    <span class="n">VAL</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"synthetic val"</span><span class="p">:</span> <span class="n">prepare</span><span class="p">(</span><span class="n">syn_val_noisy</span><span class="p">,</span> <span class="n">syn_val_gold</span><span class="p">),</span>
+           <span class="s2">"LexNorm dev"</span><span class="p">:</span> <span class="n">prepare</span><span class="p">(</span><span class="n">lexnorm_dev_noisy</span><span class="p">,</span> <span class="n">lexnorm_dev_gold</span><span class="p">)}</span>
+<span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">VAL</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+    <span class="n">d</span><span class="p">[</span><span class="s2">"gold_ts"</span><span class="p">]</span> <span class="o">=</span> <span class="n">slang_as_correct</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"noisy"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"gold"</span><span class="p">])</span>
+    <span class="n">d</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"tv"</span><span class="p">,</span> <span class="n">token_view</span><span class="p">(</span><span class="n">d</span><span class="p">))</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">typo</span><span class="p">,</span> <span class="n">grid</span> <span class="ow">in</span> <span class="n">THETAS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">theta</span> <span class="ow">in</span> <span class="n">grid</span><span class="p">:</span>
+        <span class="n">row</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"typo model"</span><span class="p">:</span> <span class="n">typo</span><span class="p">,</span> <span class="s2">"theta"</span><span class="p">:</span> <span class="n">theta</span><span class="p">}</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">VAL</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">row</span><span class="p">[</span><span class="sa">f</span><span class="s2">"ERR </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">normalization_metrics</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"noisy"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"gold_ts"</span><span class="p">],</span> <span class="n">typo_only_system</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">d</span><span class="p">[</span><span class="s2">"tv"</span><span class="p">],</span> <span class="n">typo</span><span class="p">,</span> <span class="n">theta</span><span class="p">))[</span><span class="s2">"ERR %"</span><span class="p">]</span>
+        <span class="n">row</span><span class="p">[</span><span class="s2">"mean ERR"</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"ERR synthetic val"</span><span class="p">]</span> <span class="o">+</span> <span class="n">row</span><span class="p">[</span><span class="s2">"ERR LexNorm dev"</span><span class="p">])</span> <span class="o">/</span> <span class="mi">2</span>
+        <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+<span class="n">t1_grid</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+<span class="n">T1_CONFIG</span> <span class="o">=</span> <span class="n">t1_grid</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">t1_grid</span><span class="p">[</span><span class="s2">"mean ERR"</span><span class="p">]</span><span class="o">.</span><span class="n">idxmax</span><span class="p">(),</span> <span class="p">[</span><span class="s2">"typo model"</span><span class="p">,</span> <span class="s2">"theta"</span><span class="p">]]</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="s2">"selected T1 configuration (on validation):"</span><span class="p">,</span> <span class="n">T1_CONFIG</span><span class="p">)</span>
+<span class="n">t1_grid</span><span class="o">.</span><span class="n">loc</span><span class="p">[</span><span class="n">t1_grid</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="s2">"typo model"</span><span class="p">)[</span><span class="s2">"mean ERR"</span><span class="p">]</span><span class="o">.</span><span class="n">idxmax</span><span class="p">()]</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>selected T1 configuration (on validation): {'typo model': 'C4 Logistic Regression', 'theta': 0.3}
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child jp-OutputArea-executeResult">
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[10]:</div>
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/html" tabindex="0">
+<div>
+<style scoped="">
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead th {
+        text-align: right;
+    }
+</style>
+<table border="1" class="dataframe">
+<thead>
+<tr style="text-align: right;">
+<th></th>
+<th>typo model</th>
+<th>theta</th>
+<th>ERR synthetic val</th>
+<th>ERR LexNorm dev</th>
+<th>mean ERR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>7</th>
+<td>C3 Noisy channel</td>
+<td>5.0</td>
+<td>50.09</td>
+<td>-9.78</td>
+<td>20.15</td>
+</tr>
+<tr>
+<th>38</th>
+<td>C4 Gradient Boosting</td>
+<td>0.9</td>
+<td>40.71</td>
+<td>-3.26</td>
+<td>18.73</td>
+</tr>
+<tr>
+<th>19</th>
+<td>C4 Logistic Regression</td>
+<td>0.3</td>
+<td>40.54</td>
+<td>3.26</td>
+<td>21.90</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div><div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=9f9fc175">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt">In [11]:</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="cm-editor cm-s-jupyter">
+<div class="highlight hl-ipython3"><pre><span></span><span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span>
+<span class="k">if</span> <span class="s2">"TEST"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="nb">globals</span><span class="p">():</span>
+    <span class="n">syn_test_noisy</span><span class="p">,</span> <span class="n">syn_test_gold</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">make_noisy_set</span><span class="p">(</span><span class="s2">"test"</span><span class="p">,</span> <span class="mi">2_000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">lexnorm_test_noisy</span><span class="p">,</span> <span class="n">lexnorm_test_gold</span> <span class="o">=</span> <span class="p">[</span><span class="nb">list</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">lexnorm_test</span><span class="p">)]</span>
+    <span class="n">TEST</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"synthetic test"</span><span class="p">:</span> <span class="n">prepare</span><span class="p">(</span><span class="n">syn_test_noisy</span><span class="p">,</span> <span class="n">syn_test_gold</span><span class="p">),</span>
+            <span class="s2">"LexNorm 2015 test"</span><span class="p">:</span> <span class="n">prepare</span><span class="p">(</span><span class="n">lexnorm_test_noisy</span><span class="p">,</span> <span class="n">lexnorm_test_gold</span><span class="p">)}</span>
+<span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">TEST</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+    <span class="n">d</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"tv"</span><span class="p">,</span> <span class="n">token_view</span><span class="p">(</span><span class="n">d</span><span class="p">))</span>
+    <span class="n">d</span><span class="p">[</span><span class="s2">"gold_ts"</span><span class="p">]</span> <span class="o">=</span> <span class="n">slang_as_correct</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"noisy"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"gold"</span><span class="p">])</span>
+    <span class="n">d</span><span class="p">[</span><span class="s2">"outputs"</span><span class="p">][</span><span class="s2">"T1 Typo-only router"</span><span class="p">]</span> <span class="o">=</span> <span class="n">typo_only_system</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">d</span><span class="p">[</span><span class="s2">"tv"</span><span class="p">],</span> <span class="n">T1_CONFIG</span><span class="p">[</span><span class="s2">"typo model"</span><span class="p">],</span> <span class="n">T1_CONFIG</span><span class="p">[</span><span class="s2">"theta"</span><span class="p">])</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"test sets ready in </span><span class="si">{</span><span class="n">time</span><span class="o">.</span><span class="n">time</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t0</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">s"</span><span class="p">)</span>
+
+<span class="n">systems</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"T1 Typo-only router"</span><span class="p">,</span> <span class="s2">"C2 Norvig"</span><span class="p">,</span> <span class="s2">"C3 Noisy channel"</span><span class="p">,</span> <span class="s2">"C4 Logistic Regression"</span><span class="p">,</span> <span class="s2">"C5 CRF + GB ranker"</span><span class="p">,</span> <span class="s2">"C1 Lexicon"</span><span class="p">]</span>
+<span class="n">rows</span> <span class="o">=</span> <span class="p">{}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">TEST</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">sys_</span> <span class="ow">in</span> <span class="n">systems</span><span class="p">:</span>
+        <span class="n">m</span> <span class="o">=</span> <span class="n">normalization_metrics</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"noisy"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"gold_ts"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"outputs"</span><span class="p">][</span><span class="n">sys_</span><span class="p">])</span>
+        <span class="n">n_tokens</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">d</span><span class="p">[</span><span class="s2">"noisy"</span><span class="p">])</span>
+        <span class="n">rows</span><span class="p">[(</span><span class="n">sys_</span><span class="p">,</span> <span class="n">name</span><span class="p">)]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">m</span><span class="p">,</span> <span class="s2">"wrong changes per 1000 tokens"</span><span class="p">:</span> <span class="mi">1000</span> <span class="o">*</span> <span class="n">m</span><span class="p">[</span><span class="s2">"wrong changes"</span><span class="p">]</span> <span class="o">/</span> <span class="n">n_tokens</span><span class="p">}</span>
+<span class="n">typo_only</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">T</span><span class="o">.</span><span class="n">unstack</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">typo_only</span> <span class="o">=</span> <span class="n">typo_only</span><span class="p">[[(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">TEST</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"precision %"</span><span class="p">,</span> <span class="s2">"recall %"</span><span class="p">,</span> <span class="s2">"F1 %"</span><span class="p">,</span> <span class="s2">"ERR %"</span><span class="p">,</span> <span class="s2">"wrong changes per 1000 tokens"</span><span class="p">]]]</span>
+<span class="n">typo_only</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>test sets ready in 104s
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child jp-OutputArea-executeResult">
+<div class="jp-OutputPrompt jp-OutputArea-prompt">Out[11]:</div>
+<div class="jp-RenderedHTMLCommon jp-RenderedHTML jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/html" tabindex="0">
+<div>
+<style scoped="">
+    .dataframe tbody tr th:only-of-type {
+        vertical-align: middle;
+    }
+
+    .dataframe tbody tr th {
+        vertical-align: top;
+    }
+
+    .dataframe thead tr th {
+        text-align: left;
+    }
+</style>
+<table border="1" class="dataframe">
+<thead>
+<tr>
+<th></th>
+<th>precision %</th>
+<th>recall %</th>
+<th>F1 %</th>
+<th>ERR %</th>
+<th>wrong changes per 1000 tokens</th>
+<th>precision %</th>
+<th>recall %</th>
+<th>F1 %</th>
+<th>ERR %</th>
+<th>wrong changes per 1000 tokens</th>
+</tr>
+<tr>
+<th></th>
+<th>synthetic test</th>
+<th>synthetic test</th>
+<th>synthetic test</th>
+<th>synthetic test</th>
+<th>synthetic test</th>
+<th>LexNorm 2015 test</th>
+<th>LexNorm 2015 test</th>
+<th>LexNorm 2015 test</th>
+<th>LexNorm 2015 test</th>
+<th>LexNorm 2015 test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th>C1 Lexicon</th>
+<td>0.00</td>
+<td>0.00</td>
+<td>0.00</td>
+<td>-40.36</td>
+<td>15.34</td>
+<td>0.00</td>
+<td>0.00</td>
+<td>0.00</td>
+<td>-399.82</td>
+<td>75.83</td>
+</tr>
+<tr>
+<th>C2 Norvig</th>
+<td>40.52</td>
+<td>68.47</td>
+<td>50.91</td>
+<td>-32.05</td>
+<td>38.21</td>
+<td>2.94</td>
+<td>23.12</td>
+<td>5.21</td>
+<td>-741.04</td>
+<td>144.93</td>
+</tr>
+<tr>
+<th>C3 Noisy channel</th>
+<td>62.17</td>
+<td>73.78</td>
+<td>67.48</td>
+<td>28.88</td>
+<td>17.07</td>
+<td>6.12</td>
+<td>20.07</td>
+<td>9.38</td>
+<td>-287.81</td>
+<td>58.39</td>
+</tr>
+<tr>
+<th>C4 Logistic Regression</th>
+<td>63.18</td>
+<td>67.35</td>
+<td>65.20</td>
+<td>28.11</td>
+<td>14.92</td>
+<td>6.89</td>
+<td>24.01</td>
+<td>10.70</td>
+<td>-300.72</td>
+<td>61.59</td>
+</tr>
+<tr>
+<th>C5 CRF + GB ranker</th>
+<td>0.00</td>
+<td>0.00</td>
+<td>0.00</td>
+<td>-37.19</td>
+<td>14.14</td>
+<td>0.00</td>
+<td>0.00</td>
+<td>0.00</td>
+<td>-401.79</td>
+<td>76.20</td>
+</tr>
+<tr>
+<th>T1 Typo-only router</th>
+<td>94.21</td>
+<td>44.64</td>
+<td>60.58</td>
+<td>41.90</td>
+<td>1.04</td>
+<td>60.42</td>
+<td>10.39</td>
+<td>17.74</td>
+<td>3.58</td>
+<td>1.29</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=6e549e84">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-InputPrompt jp-InputArea-prompt">
+</div><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h3 id="6.1-Findings:-typo-only-correction">6.1 Findings: typo-only correction<a class="anchor-link" href="#6.1-Findings:-typo-only-correction">¶</a></h3><p><strong>Selected on validation:</strong> typo model = <strong>C4 Logistic Regression</strong>, θ = 0.3. A word is changed only if the best spelling candidate's probability exceeds "keep" by more than 0.3.</p>
+<p><strong>Test, with slang counted as correct:</strong></p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>synthetic test: precision / recall</th>
+<th>synthetic test: ERR</th>
+<th>real tweets (LexNorm 2015 test): ERR</th>
+<th>wrong changes per 1,000 tokens (synthetic / tweets)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>T1 Typo-only router</strong></td>
+<td><strong>94.2% / 44.6%</strong></td>
+<td><strong>41.9</strong></td>
+<td><strong>+3.6</strong></td>
+<td><strong>1.0 / 1.3</strong></td>
+</tr>
+<tr>
+<td>C3 Noisy channel</td>
+<td>62.2% / 73.8%</td>
+<td>28.9</td>
+<td>−287.8</td>
+<td>17.1 / 58.4</td>
+</tr>
+<tr>
+<td>C4 Logistic Regression</td>
+<td>63.2% / 67.4%</td>
+<td>28.1</td>
+<td>−300.7</td>
+<td>14.9 / 61.6</td>
+</tr>
+<tr>
+<td>C2 Norvig</td>
+<td>40.5% / 68.5%</td>
+<td>−32.1</td>
+<td>−741.0</td>
+<td>38.2 / 144.9</td>
+</tr>
+<tr>
+<td>C1 Lexicon, C5 CRF + GB</td>
+<td>–</td>
+<td>≈ −40</td>
+<td>≈ −400</td>
+<td>≈ 15 / 76</td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li><strong>Once slang counts as correct, every earlier system makes text worse on real tweets</strong> (hugely negative ERR). They were built to expand <code>u</code>, <code>lol</code> and <code>idk</code>, which are now false alarms: 58–145 wrong changes per 1,000 tweet tokens.</li>
+<li><strong>T1 is the only system that helps in both settings.</strong> On synthetic typos it has the best ERR (41.9) with <strong>94% precision</strong>. On real tweets it is the only positive system (+3.6), with just <strong>1.3 wrong changes per 1,000 tokens</strong>, about 45× fewer than C3.</li>
+<li><strong>The price is recall.</strong> T1 fixes 45% of synthetic typos, against 74% for C3. It never touches known words (real-word errors) or frequent misspellings that are in the dictionary, and θ = 0.3 makes it cautious. On LexNorm, recall is only 10%, but most remaining LexNorm errors are not typos (known words used as slang, phrases).</li>
+<li><strong>For the extension</strong>, precision matters more than recall: a correction the user did not want is worse than a typo left unfixed. That is why T1 is the corrector used in the extension, and why its suggestions are shown as underlines to accept rather than applied silently.</li>
+</ol>
 </div>
 </div>
 </div>

@@ -1,0 +1,7 @@
+Unnamed: 0_level_0,our test (2k positions),our test (2k positions),Penn Treebank (1k positions),Penn Treebank (1k positions)
+Unnamed: 0_level_1,top-1 acc %,top-5 acc %,top-1 acc %,top-5 acc %
+Naive Bayes,14.25,28.15,4.6,12.6
+Logistic Regression,17.4,32.1,5.2,15.3
+3-gram add-k,19.7,33.35,8.2,15.1
+4-gram Stupid Backoff,24.15,40.6,8.2,19.7
+4-gram Kneser-Ney,24.65,41.9,8.8,21.3

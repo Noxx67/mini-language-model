@@ -1,8 +1,8 @@
 # Project Log: Mini Language Model without Neural Networks
 
 **Author:** Nox
-**Date:** 2026-12-08
-**Notebook:** `mini_lm.ipynb` (HTML export: `outputs/mini_lm.html`)
+**Date:** 2026-12-08 (experiments added 2026-12-10)
+**Notebooks:** `mini_lm.ipynb`, `tests_better_models.ipynb`, `tests_autocomplete.ipynb` (HTML exports in `outputs/`)
 
 The goal is a small self-supervised language model that does text generation, autocomplete / next-word suggestion and typo + slang correction, using **classical machine learning only (no neural networks)**.
 
@@ -17,6 +17,9 @@ The goal is a small self-supervised language model that does text generation, au
 | `b95d9bf` | Training-time logging (`models/train_times.json`, `outputs/train_times.csv`) |
 | `c1b8dbd` | **Step 4.** Section 4 results discussion; correction models (Section 5): lexicon, Norvig, SymSpell, noisy channel, LR/RF/GB rankers, CRF detector |
 | `9db6034` | **Step 5.** Final evaluation (Section 6) with external benchmarks, limitations (Section 7), conclusion |
+| `733a370` | Experiment notebooks: **H1** hybrid normalizer and **M1** masked LM setup (`tests_better_models.ipynb`), **A1** smart autocomplete (`tests_autocomplete.ipynb`) |
+| `02807ed` | **M1** results: context-window sweep from 1 to 30 tokens per side |
+| (this commit) | **T1** typo-only corrector; every result table exported to `outputs/results/`; README and log updated |
 
 ### Design decisions
 - **Data**:
@@ -160,9 +163,60 @@ Machine: Intel64 Family 6 Model 165, 16 logical cores, Python 3.11.9.
    - Detection (CRF) is the key to precision on real data.
 6. **Candidate generation caps spelling correction.** Only 49% of Birkbeck misspellings are within 2 edits.
 
-## 7. Open items
-- The cell that writes every results table to `outputs/results/*.csv` (6.9) has not been executed yet. Its final run was stopped by Claude Code because the computer was low on memory. Re-run the notebook when memory is available; no retraining is needed.
-- After that run, regenerate `outputs/mini_lm.html`.
+## 7. Experiments (`tests_better_models.ipynb`, `tests_autocomplete.ipynb`)
+
+Rules: no retraining of existing models; every choice made on validation data; the test sets read once.
+
+**H1, hybrid normalizer** (lexicon for slang, noisy channel with margin θ = 4 for unknown words):
+
+| System | synthetic test ERR | LexNorm 2015 test ERR | LexNorm F1 | mean ERR |
+|---|---|---|---|---|
+| **H1 Hybrid router** | **52.9** | 67.2 | **82.47** | **60.1** |
+| C1 Lexicon | 10.0 | **68.3** | 82.40 | 39.1 |
+| C3 Noisy channel | 52.7 | 14.3 | 48.4 | 33.5 |
+
+- Combining the two specialists removes the trade-off: +21 points of mean ERR, with no training.
+- The CRF never flags a token outside the lexicon, so it adds nothing on top of it.
+
+**Design decision (2026-12-10): slang is not corrected.** `u`, `idk`, `lol` are a style, not errors. Only typos are fixed.
+
+**T1, typo-only corrector** (LR ranker, margin θ = 0.3, unknown words only). Test results, with slang counted as correct:
+
+| System | synthetic test ERR (precision) | LexNorm test ERR | wrong changes per 1,000 tokens (synthetic / tweets) |
+|---|---|---|---|
+| **T1** | **41.9 (94.2%)** | **+3.6** | **1.0 / 1.3** |
+| C3 Noisy channel | 28.9 (62.2%) | −287.8 | 17.1 / 58.4 |
+| C4 Logistic Regression | 28.1 (63.2%) | −300.7 | 14.9 / 61.6 |
+
+- Every earlier system expands slang, so on real tweets it now makes the text worse. T1 is the only one that helps in both settings, at the cost of recall (45% of synthetic typos fixed).
+
+**M1, masked language model without neural networks** (bidirectional KN chain rule + Naive Bayes bag of co-occurrences, window W tokens per side, 1,050 test positions):
+
+| W | masked word: perplexity / top-1 | next word (left-only): perplexity / top-1 |
+|---|---|---|
+| 3 (KN only) | 79.5 / 35.3% | 265.0 / 17.6% |
+| 20 (KN + NB) | 74.6 / 36.0% | 246.4 / 17.8% |
+| 30 (KN + NB) | 74.4 / 36.5% | 242.1 / 18.3% |
+
+- Seeing both sides doubles top-1 accuracy, with the same counts.
+- The long window lowers perplexity by 6–7% but barely changes accuracy. The bag of words alone degrades as W grows (19.1% → 5.8% top-1).
+- Co-occurrence counts for W = 20: 17 s, 14.0M pairs.
+
+**A1, smart autocomplete** (typing simulation on 120 test documents, 4,932 words, top-3 suggestions):
+
+| System | keystrokes saved (clean) | keystrokes saved (15% typos) | words fixed by hand |
+|---|---|---|---|
+| baseline: 4-gram KN | 49.0% | 40.8% | 3.65% |
+| + cache model (μ = 0.1) | 49.5% | 41.3% | 3.61% |
+| + typo-tolerant prefixes (ε = 0.003) | 49.2% | 46.8% | 1.09% |
+| **+ phrase completion (τ = 0.25)** | **50.1%** | **47.7%** | 1.09% |
+
+- Typo tolerance is the big win: savings with typos +5.5 points, and 70% fewer words fixed by hand.
+- Ranking by expected keystrokes saved did not help.
+
+## 8. Open items
+- Cell 6.9 of `mini_lm.ipynb` has still not been executed (not enough memory for a full re-run). Its tables were instead extracted from the saved cell outputs into `outputs/results/*.csv`, at the displayed precision.
+- Browser extension (in progress): autocomplete (A1) + typo-only correction (T1), with switchable models.
 - Possible future work: a hybrid normalizer (CRF for slang + synthetic-trained ranker for out-of-dictionary typos), with **its own validation-based tuning** (not on the test sets).
 
 ## References

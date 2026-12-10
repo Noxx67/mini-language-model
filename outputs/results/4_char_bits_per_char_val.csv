@@ -1,0 +1,7 @@
+Unnamed: 0_level_0,bits/char (wikipedia),bits/char (tweets),bits/char (reddit)
+model,Unnamed: 1_level_1,Unnamed: 2_level_1,Unnamed: 3_level_1
+char 2-gram Kneser-Ney,3.476,3.613,3.458
+char 3-gram Kneser-Ney,2.944,3.021,2.825
+char 4-gram Kneser-Ney,2.436,2.537,2.309
+char 5-gram Kneser-Ney,2.077,2.237,2.024
+char 6-gram Kneser-Ney,1.91,2.093,1.903

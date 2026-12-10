@@ -1,0 +1,7 @@
+Unnamed: 0_level_0,distinct n-grams (train),singletons %,val unseen % (wikipedia),val unseen % (tweets),val unseen % (reddit)
+n,Unnamed: 1_level_1,Unnamed: 2_level_1,Unnamed: 3_level_1,Unnamed: 4_level_1,Unnamed: 5_level_1
+1,123174,55.52,1.66,2.92,0.98
+2,1149676,73.01,24.11,24.1,19.6
+3,2469160,87.58,62.17,60.92,60.07
+4,2996322,95.09,85.05,84.42,87.46
+5,2997565,98.02,93.64,93.52,96.93

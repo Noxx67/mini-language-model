@@ -1,0 +1,9 @@
+Unnamed: 0_level_0,val (all),val (wikipedia),val (tweets),val (reddit)
+model,Unnamed: 1_level_1,Unnamed: 2_level_1,Unnamed: 3_level_1,Unnamed: 4_level_1
+1-gram MLE,811.2,1126.4,670.8,757.6
+2-gram Laplace,1588.1,2367.0,1189.8,1558.5
+2-gram add-k (k=0.003),388.2,549.9,304.2,378.3
+3-gram add-k (k=0.001),1856.1,2685.5,1232.9,2135.6
+2-gram Kneser-Ney,230.9,309.3,185.1,230.1
+3-gram Kneser-Ney,185.3,234.5,147.0,196.0
+4-gram Kneser-Ney,178.6,222.6,140.7,192.9

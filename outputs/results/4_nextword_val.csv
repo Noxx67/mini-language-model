@@ -1,0 +1,8 @@
+Unnamed: 0,top-1 acc %,top-5 acc %
+Naive Bayes (30k positions),13.83,27.6
+Logistic Regression (30k positions),16.6,31.3
+Naive Bayes,13.77,26.67
+Logistic Regression,16.4,31.07
+3-gram add-k,17.13,31.2
+4-gram Stupid Backoff,20.3,38.27
+4-gram Kneser-Ney,21.13,40.2

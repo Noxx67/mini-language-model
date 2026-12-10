@@ -1,0 +1,6 @@
+Unnamed: 0_level_0,sentences,tokens,types,word types,TTR @1M tokens,hapax types,hapax % of types,avg sent. length
+source,Unnamed: 1_level_1,Unnamed: 2_level_1,Unnamed: 3_level_1,Unnamed: 4_level_1,Unnamed: 5_level_1,Unnamed: 6_level_1,Unnamed: 7_level_1,Unnamed: 8_level_1
+wikipedia,46789,1186644,52064,51988,0.0482,22591,43.4,25.4
+tweets,127513,1499170,78562,77980,0.0607,49997,63.6,11.8
+reddit,69917,1402508,40820,40754,0.0351,17498,42.9,20.1
+ALL,244219,4088322,123177,122553,0.0561,68391,55.5,16.7
