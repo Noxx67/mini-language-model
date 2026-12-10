@@ -216,7 +216,8 @@ Rules: no retraining of existing models; every choice made on validation data; t
 
 ## 8. Open items
 - Cell 6.9 of `mini_lm.ipynb` has still not been executed (not enough memory for a full re-run). Its tables were instead extracted from the saved cell outputs into `outputs/results/*.csv`, at the displayed precision.
-- Browser extension (in progress): autocomplete (A1) + typo-only correction (T1), with switchable models.
+- Browser extension (`extension/`): the models are switchable from its popup. Default corrector = T1 + a frequency-ratio rule (heuristic, not evaluated on the benchmarks).
+- Longer context for autocomplete: M1 showed only −7% perplexity at W = 20. Options to try next: plug the M1 context bag into autocomplete, a cross-page cache, distance-aware trigger pairs, a topic model (LSA/LDA), more data with pruning.
 - Possible future work: a hybrid normalizer (CRF for slang + synthetic-trained ranker for out-of-dictionary typos), with **its own validation-based tuning** (not on the test sets).
 
 ## References

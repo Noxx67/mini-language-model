@@ -16,6 +16,8 @@ A small self-supervised language model built with **classical machine learning o
 
 Design decisions, results and training times are in [`PROJECT_LOG.md`](PROJECT_LOG.md). Every result table is in [`outputs/results/`](outputs/results).
 
+**Browser extension:** [`extension/`](extension) has a local Python server and a Chrome/Opera extension. They provide ghost-text autocomplete, phrase completion, typo fixes, word alternatives and continuation in any text box. Setup is in [`extension/README.md`](extension/README.md).
+
 `data/` and `models/` are not in the repository. Running `mini_lm.ipynb` downloads the data and trains every model (≈ 5 minutes on a CPU).
 
 ## Tasks
@@ -23,5 +25,5 @@ Design decisions, results and training times are in [`PROJECT_LOG.md`](PROJECT_L
 - [ ] **Optimize**: make training and lookup faster and use less memory (for example, n-gram pruning).
 - [ ] **Better data**: more varied and more recent data (FineWeb-Edu, more Reddit, full Wikipedia articles).
 - [x] **Better model**: improve autocomplete and correction quality (experiments H1, M1, A1, T1).
-- [ ] **Inference**: add a simple way to use the trained models outside the notebook.
-- [ ] **Implementations**: use the model in a real app (Chrome extension in progress).
+- [x] **Inference**: a local HTTP server serves the trained models (`extension/server/server.py`).
+- [x] **Implementations**: a Chrome/Opera extension (`extension/chrome/`).

@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font: 13px system-ui, "Segoe UI", sans-serif; width: 260px; margin: 12px; color: #202124; }
+    h1 { font-size: 15px; margin: 0 0 8px; }
+    .status { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #d93025; }
+    .dot.ok { background: #188038; }
+    label { display: block; margin: 6px 0 2px; }
+    select { width: 100%; padding: 3px; }
+    .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+    .row label { margin: 0; }
+    hr { border: none; border-top: 1px solid #eee; margin: 10px 0; }
+    .keys { font-size: 11px; color: #5f6368; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <h1>Mini LM</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="status">checking server…</span></div>
+  <div class="row"><input type="checkbox" id="enabled"><label for="enabled">Enabled</label></div>
+  <hr>
+  <label for="lm">Autocomplete model</label>
+  <select id="lm">
+    <option value="kn4">4-gram Kneser-Ney (best)</option>
+    <option value="kn3">3-gram Kneser-Ney</option>
+    <option value="stupid_backoff">4-gram Stupid Backoff</option>
+    <option value="unigram">Unigram (word frequency)</option>
+  </select>
+  <div class="row"><input type="checkbox" id="typo_tolerance"><label for="typo_tolerance">Typo-tolerant completion</label></div>
+  <div class="row"><input type="checkbox" id="phrase"><label for="phrase">Phrase completion</label></div>
+  <div class="row"><input type="checkbox" id="punctuation"><label for="punctuation">Suggest punctuation</label></div>
+  <div class="row"><input type="checkbox" id="cache"><label for="cache">Remember words in the field (cache)</label></div>
+  <label for="corrector">Typo corrector</label>
+  <select id="corrector">
+    <option value="t1+freq">T1 + frequency rule (default)</option>
+    <option value="t1">T1 typo-only router (most precise)</option>
+    <option value="noisy_channel">C3 noisy channel</option>
+    <option value="norvig">C2 Norvig</option>
+    <option value="off">Off</option>
+  </select>
+  <label for="masked">Word alternatives (Alt+R)</label>
+  <select id="masked">
+    <option value="kn+nb">Bidirectional KN + context bag (W = 20)</option>
+    <option value="kn">Bidirectional 4-gram KN</option>
+  </select>
+  <hr>
+  <div class="keys">
+    <b>Tab</b> accept the grey suggestion / fix a typo<br>
+    <b>↑ ↓</b> other suggestions / move in a dropdown (Enter picks)<br>
+    <b>Esc</b> dismiss / ignore a typo<br>
+    <b>Alt+R</b> alternatives for the selected word, or all completions of the word being typed<br>
+    <b>Alt+Enter</b> continue writing
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Mini LM: autocomplete & typo fixes",
+  "version": "1.1",
+  "description": "Ghost-text autocomplete, phrase completion, typo fixes, word alternatives and continuation, from a classical (non-neural) mini language model running on a local server.",
+  "permissions": [
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "http://localhost:5005/*",
+    "http://127.0.0.1:5005/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Mini LM"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
+    }
+  ]
+}
